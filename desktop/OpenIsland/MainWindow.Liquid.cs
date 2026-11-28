@@ -580,6 +580,9 @@ public partial class MainWindow
         });
 
         // content comes into focus: soft first, sharp only at rest
+#if DEBUG
+        if (_deterministicDemo) { el.Effect = null; return; }
+#endif
         var blur = new BlurEffect { Radius = 18, RenderingBias = RenderingBias.Performance };
         el.Effect = blur;
         var unblur = new DoubleAnimation(18, 0, TimeSpan.FromMilliseconds(380))
@@ -617,6 +620,9 @@ public partial class MainWindow
         st.BeginAnimation(ScaleTransform.ScaleXProperty, shrink);
         st.BeginAnimation(ScaleTransform.ScaleYProperty, shrink);
         if (Lite) { el.Effect = null; return; }
+#if DEBUG
+        if (_deterministicDemo) { el.Effect = null; return; }
+#endif
         var blur = new BlurEffect { Radius = 0, RenderingBias = RenderingBias.Performance };
         el.Effect = blur;
         blur.BeginAnimation(BlurEffect.RadiusProperty, new DoubleAnimation(0, 6, TimeSpan.FromMilliseconds(140)) { EasingFunction = CssEase });
@@ -637,6 +643,9 @@ public partial class MainWindow
         st.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
         st.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
         if (Lite) { el.Effect = null; return; }
+#if DEBUG
+        if (_deterministicDemo) { el.Effect = null; return; }
+#endif
         var blur = new BlurEffect { Radius = 6, RenderingBias = RenderingBias.Performance };
         el.Effect = blur;
         var unblur = new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(350)) { BeginTime = begin, EasingFunction = CssEase };

@@ -693,7 +693,7 @@ public partial class MainWindow
         {
             StepIslandFrame(1.0 / 60.0);
             StepPromoCamera(1.0 / 60.0, 0);
-            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         }
 
         var rawPath = System.IO.Path.Combine(folder, "raw-live.bgra");
@@ -739,7 +739,7 @@ public partial class MainWindow
                     capOpacity = Math.Min(1.0, capOpacity + dt / 0.22);
                     capPanel.Opacity = capOpacity;
                 }
-                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
                 rtb.Render(root);
                 byte[] buf;
                 while (!pool.TryTake(out buf!)) await Task.Delay(1);
@@ -764,6 +764,7 @@ public partial class MainWindow
         _pinnedOpen = true;
         TabHome.IsChecked = true;
         Expand();
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         _cursorOn = false;
         SetCaption("Главная и быстрые действия", "Скриншоты, OCR, QR-код, пипетка, запись экрана, команда и погода");
         await RenderSecondsAsync(2.8);
@@ -772,28 +773,33 @@ public partial class MainWindow
         TabOpenCode.IsChecked = true;
         SeedOpenCodeDemoUi();
         Remeasure();
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         SetCaption("OpenCode AI Hub (Ctrl+Alt+O)", "Сессии, модели, стриминг ответа, diff и разрешения в один клик");
         await RenderSecondsAsync(3.1);
 
         // Scene 4: Music + Vinyl + Lyrics (2.7s)
         TabMusic.IsChecked = true;
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         SetCaption("Музыка, винил и караоке", "Плеер с синхронными словами песен, волной звука и эквалайзером");
         await RenderSecondsAsync(2.7);
 
         // Scene 5: Weather -> System & Dev Processes (3.6s)
         TabWeather.IsChecked = true;
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         SetCaption("Погода и календарь", "Почасовой прогноз Open-Meteo, ветер, УФ-индекс и напоминания");
         await RenderSecondsAsync(1.6);
 
         TabSystem.IsChecked = true;
         SeedProcessesDemoUi();
         Remeasure();
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         SetCaption("Система, процессы и порты", "CPU, RAM, GPU и список активных dev-процессов с локальными портами");
         await RenderSecondsAsync(2.0);
 
         // Scene 6: Command Bar + Compact countdown toast (3.7s)
         OpenCommandBar();
         CmdBarBox.Text = "таймер 10";
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
         SetCaption("Строка команд (Alt+Space)", "Программы, калькулятор, таймер, напоминания и команды > cmd");
         await RenderSecondsAsync(1.5);
 
