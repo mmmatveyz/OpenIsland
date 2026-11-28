@@ -118,10 +118,11 @@ public partial class MainWindow : Window
 #if DEBUG   // tests, pictures and demo videos: not in the release build
         int snap = Array.IndexOf(args, "--snapshot");
         int promo = Array.IndexOf(args, "--promo");
+        int readmeVid = Array.IndexOf(args, "--readme-video");
         int review = Array.IndexOf(args, "--review");
         int live = Array.IndexOf(args, "--live-demo");
         int tiktok = Array.IndexOf(args, "--tiktok"), tiktokScreen = Array.IndexOf(args, "--tiktok-screen");
-        if (snap >= 0 || promo >= 0 || review >= 0 || live >= 0 || tiktok >= 0 || tiktokScreen >= 0 || args.Contains("--cover")) BeginDemo();
+        if (snap >= 0 || promo >= 0 || readmeVid >= 0 || review >= 0 || live >= 0 || tiktok >= 0 || tiktokScreen >= 0 || args.Contains("--cover")) BeginDemo();
         if (live >= 0) StartLiveDemo(args.ElementAtOrDefault(live + 1) ?? "demo-commands.txt");
 #endif
 
@@ -3279,6 +3280,8 @@ public partial class MainWindow : Window
         if (tiktokScreen >= 0) _ = RunTikTokAsync(args.ElementAtOrDefault(tiktokScreen + 1) ?? "tiktok", screen: true);
         if (promo >= 0)
             _ = RunPromoAsync(args.ElementAtOrDefault(promo + 1) ?? "promo", args.ElementAtOrDefault(promo + 2) ?? "ru");
+        if (readmeVid >= 0)
+            _ = RunReadmeVideoAsync(args.ElementAtOrDefault(readmeVid + 1) ?? "readme-video");
 #endif
 
         await SafelyAsync("media", InitMediaAsync);

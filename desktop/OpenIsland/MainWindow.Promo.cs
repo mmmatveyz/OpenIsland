@@ -23,6 +23,7 @@ public partial class MainWindow
     private static readonly Rect PromoStage = new(40, 640, 1000, 860);
 
     private Grid? _stageRoot;
+    private double _stageW = PromoStage.Width, _stageH = PromoStage.Height;
     private VisualBrush? _promoBrush;
     private System.Windows.Shapes.Path? _cursorPath;
     private Ellipse? _promoRipple;
@@ -232,8 +233,8 @@ public partial class MainWindow
         double k = Math.Min(1, dt * 4.5);
         _camC = new Point(_camC.X + (tc.X - _camC.X) * k, _camC.Y + (tc.Y - _camC.Y) * k);
         _camZ = Math.Exp(Math.Log(_camZ) + (Math.Log(tz) - Math.Log(_camZ)) * k);
-        double vw = PromoStage.Width / _camZ, vh = PromoStage.Height / _camZ;
-        var vb = new Rect(_camC.X - vw / 2, _camC.Y - vh * 0.42, vw, vh);
+        double vw = _stageW / _camZ, vh = _stageH / _camZ;
+        var vb = new Rect(_camC.X - vw / 2, _camC.Y - vh * (_stageW > 1050 ? 0.49 : 0.42), vw, vh);
         _promoBrush!.Viewbox = vb;
         Point ToStage(Point p) => new((p.X - vb.X) * _camZ, (p.Y - vb.Y) * _camZ);
 
@@ -429,6 +430,341 @@ public partial class MainWindow
         }));
         Log.Write($"promo: {file ?? "failed"}");
         await Task.Delay(500);
+        Application.Current.Shutdown();
+    }
+
+    // ------------------------------------------------------------------ 1280x720 README widescreen demo (v2.0)
+
+    private (Point, double) FollowWidescreen()
+    {
+        var c = Center(Island);
+        double z = Math.Min(2.3, Math.Min(_stageW * 0.82 / Math.Max(1, Island.ActualWidth),
+                                          _stageH * 0.74 / Math.Max(1, Island.ActualHeight)));
+        return (c, z);
+    }
+
+    private void SeedOpenCodeDemoUi()
+    {
+        OpenCodeOfflinePanel.Visibility = Visibility.Collapsed;
+        OpenCodeChatTile.Visibility = Visibility.Visible;
+        OpenCodeInput.IsEnabled = true;
+        OpenCodeSendBtn.IsEnabled = true;
+        OpenCodeDiffButton.Visibility = Visibility.Visible;
+        OpenCodeNewSessionBtn.IsEnabled = true;
+        OpenCodeDeleteSessionBtn.IsEnabled = true;
+        OpenCodeStatusDot.Fill = (Brush)FindResource("Accent");
+        OpenCodeSessionTitle.Text = "OpenIsland v2.0 — Liquid Glass";
+        OpenCodeModelName.Text = "claude-sonnet-4";
+        OpenCodeStatusLine.Visibility = Visibility.Collapsed;
+        OpenCodePermissionPanel.Visibility = Visibility.Visible;
+        OpenCodePermAction.Text = "Bash · dotnet test";
+        OpenCodePermDetail.Text = "Разрешить запуск проверки сборки и 95 юнит-тестов?";
+
+        OpenCodeMessagesPanel.Children.Clear();
+        void AddBubble(bool isUser, string label, string text)
+        {
+            var box = new Border
+            {
+                Background = (Brush)FindResource(isUser ? "ChipBg" : "TileBg"),
+                BorderBrush = (Brush)FindResource("TileStroke"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(10, 7, 10, 7),
+                Margin = new Thickness(isUser ? 48 : 0, 3, isUser ? 0 : 12, 3),
+                HorizontalAlignment = isUser ? HorizontalAlignment.Right : HorizontalAlignment.Stretch,
+            };
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock
+            {
+                Text = label, FontSize = 10.5, FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource(isUser ? "AccentBlue" : "Accent"),
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = text, FontSize = 12.5, Foreground = (Brush)FindResource("Fg"),
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0),
+            });
+            box.Child = stack;
+            OpenCodeMessagesPanel.Children.Add(box);
+        }
+        AddBubble(true, "Вы", "Проверь Liquid Glass, процессы и запусти тесты");
+        AddBubble(false, "OpenCode · claude-sonnet-4", "Шейдер GlassEffect и вкладка OpenCode AI Hub готовы. Сборка Release — 0 ошибок, пройдено 95/95 тестов.");
+    }
+
+    private void SeedProcessesDemoUi()
+    {
+        ProcSummaryText.Text = "3";
+        ProcessesListPanel.Children.Clear();
+        foreach (var (name, meta) in new[]
+        {
+            ("opencode", "142 МБ · PID 8412 · :4096"),
+            ("node", "96 МБ · PID 12040 · :3000"),
+            ("dotnet", "118 МБ · PID 5920 · :5173"),
+        })
+        {
+            var btn = new Button
+            {
+                Style = (Style)FindResource("Pill"),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Margin = new Thickness(0, 2, 0, 2),
+                Padding = new Thickness(10, 6, 10, 6),
+            };
+            var row = new DockPanel();
+            var right = new TextBlock
+            {
+                Text = meta, FontSize = 11, Foreground = (Brush)FindResource("Fg2"),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
+            };
+            DockPanel.SetDock(right, Dock.Right);
+            row.Children.Add(right);
+            row.Children.Add(new TextBlock { Text = name, FontSize = 12, FontWeight = FontWeights.SemiBold });
+            btn.Content = row;
+            ProcessesListPanel.Children.Add(btn);
+        }
+    }
+
+    private async Task RunReadmeVideoAsync(string folder)
+    {
+        const double W = 1280, H = 720, VX = 90, VY = 64, VW = 1100, VH = 500;
+        folder = System.IO.Path.GetFullPath(folder);
+        Directory.CreateDirectory(folder);
+        _stageW = VW;
+        _stageH = VH;
+
+        Island.IsHitTestVisible = false;
+        _settings.ExpandOnHover = false;
+        _settings.LiteGraphics = false;
+        NoClickOutside = true;
+        if (BuiltInThemes.FirstOrDefault(t => t.Id == "liquid") is { } liquid)
+            ApplyThemePreset(liquid);
+        _settings.Glass = false;   // crisp dark glass without user's real desktop bleeding through
+        ApplyGlass();
+        _settings.Character = "clawd";
+        Character.Kind = "clawd";
+        SetupAura();
+
+        await Task.Delay(5500);
+        UpdateMediaUi();
+        SetMode(Mode.Compact);
+
+        var root = new Grid { Width = W, Height = H, ClipToBounds = true };
+        root.Children.Add(new Rectangle
+        {
+            Fill = new LinearGradientBrush(Color.FromRgb(0x09, 0x0B, 0x12), Color.FromRgb(0x13, 0x10, 0x22), 90),
+        });
+        void Glow(Color c, double x, double y, double r)
+        {
+            var e = new Ellipse
+            {
+                Width = r * 2, Height = r * 2, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(x - r, y - r, 0, 0),
+                Fill = new RadialGradientBrush(Color.FromArgb(0x5A, c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B)),
+            };
+            root.Children.Add(e);
+        }
+        Glow(Color.FromRgb(0x7D, 0x7A, 0xFF), 640, 120, 480);
+        Glow(Color.FromRgb(0x30, 0xD1, 0x58), 220, 560, 360);
+        Glow(Color.FromRgb(0xFF, 0x7A, 0x45), 1080, 520, 380);
+
+        // top header pill
+        var badge = new Border
+        {
+            CornerRadius = new CornerRadius(999), Background = new SolidColorBrush(Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1),
+            Padding = new Thickness(14, 5, 14, 5), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 18, 0, 0),
+            Child = new TextBlock
+            {
+                Text = "OPENISLAND v2.0  ·  LIQUID GLASS + OPENCODE AI", FontSize = 11.5, FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xBE, 0xFF)),
+            },
+        };
+        root.Children.Add(badge);
+
+        // rounded 1100x500 stage canvas
+        var stage = new Grid { Width = VW, Height = VH, Clip = new RectangleGeometry(new Rect(0, 0, VW, VH), 34, 34) };
+        stage.Children.Add(new Rectangle
+        {
+            Fill = new LinearGradientBrush(Color.FromRgb(0x16, 0x1D, 0x42), Color.FromRgb(0x2D, 0x15, 0x3D), 32),
+        });
+        void StageBlob(Color c, double x, double y, double r) => stage.Children.Add(new Ellipse
+        {
+            Width = r * 2, Height = r * 2, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(x - r, y - r, 0, 0),
+            Fill = new RadialGradientBrush(Color.FromArgb(0xA0, c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B)),
+        });
+        StageBlob(Color.FromRgb(0x5E, 0x5C, 0xE6), 240, 220, 360);
+        StageBlob(Color.FromRgb(0xFF, 0x6B, 0x9A), 920, 320, 340);
+        StageBlob(Color.FromRgb(0x38, 0xBD, 0xF8), 580, 460, 320);
+
+        _promoBrush = new VisualBrush(Root)
+        {
+            Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top,
+        };
+        stage.Children.Add(new Rectangle { Fill = _promoBrush });
+
+        var overlay = new Canvas();
+        _promoRipple = new Ellipse { Stroke = Brushes.White, StrokeThickness = 3.5, Opacity = 0 };
+        overlay.Children.Add(_promoRipple);
+        _cursorPath = new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M0,0 L0,17 L4.5,13 L7.5,20 L10,19 L7,12.5 L13,12.5 Z"),
+            Fill = Brushes.White, Stroke = Brushes.Black, StrokeThickness = 1.1, StrokeLineJoin = PenLineJoin.Round,
+            RenderTransform = new ScaleTransform(2.1, 2.1), Opacity = 0,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 2, Opacity = 0.5 },
+        };
+        overlay.Children.Add(_cursorPath);
+        stage.Children.Add(overlay);
+        _stageRoot = stage;
+
+        var stageHolder = new Grid { Width = VW, Height = VH, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(VX, VY, 0, 0) };
+        stageHolder.Children.Add(stage);
+        stageHolder.Children.Add(new Rectangle
+        {
+            Width = VW, Height = VH, RadiusX = 34, RadiusY = 34,
+            Stroke = new SolidColorBrush(Color.FromArgb(0x45, 0xFF, 0xFF, 0xFF)), StrokeThickness = 1.5, IsHitTestVisible = false,
+        });
+        root.Children.Add(stageHolder);
+
+        var capTitle = new TextBlock
+        {
+            FontSize = 30, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
+            FontFamily = DisplayFont, TextAlignment = TextAlignment.Center,
+        };
+        var capSub = new TextBlock
+        {
+            FontSize = 16.5, Foreground = new SolidColorBrush(Color.FromRgb(0xB8, 0xBC, 0xCE)),
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"), TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 6, 0, 0),
+        };
+        var capPanel = new StackPanel
+        {
+            Width = W, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 0, 34),
+        };
+        capPanel.Children.Add(capTitle);
+        capPanel.Children.Add(capSub);
+        root.Children.Add(capPanel);
+
+        void SetCaption(string t, string s) { capTitle.Text = t; capSub.Text = s; }
+
+        var area = SystemParameters.WorkArea;
+        var stageWin = new Window
+        {
+            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false,
+            Topmost = true, Width = W, Height = H,
+            Left = area.Left + (area.Width - W) / 2, Top = area.Top + (area.Height - H) / 2,
+            Content = root, Background = Brushes.Black, Title = "OpenIsland v2.0 Live Demo",
+        };
+        stageWin.Show();
+        System.Windows.Media.CompositionTarget.Rendering += PromoFrame;
+        _camTarget = FollowWidescreen;
+        (_camC, _camZ) = FollowWidescreen();
+        await Task.Delay(900);
+
+        var rawPath = System.IO.Path.Combine(folder, "raw-live.bgra");
+        if (File.Exists(rawPath)) File.Delete(rawPath);
+
+        const int stride = (int)W * 4;
+        var buf = new byte[stride * (int)H];
+        var rtb = new RenderTargetBitmap((int)W, (int)H, 96, 96, PixelFormats.Pbgra32);
+        using var fs = new FileStream(rawPath, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20);
+        var capClock = System.Diagnostics.Stopwatch.StartNew();
+        bool capturing = true;
+        int capturedFrames = 0;
+
+        void CaptureFrame(object? s, EventArgs e)
+        {
+            if (!capturing) return;
+            double now = capClock.Elapsed.TotalSeconds;
+            int targetFrames = (int)Math.Floor(now * 60.0) + 1;
+            if (capturedFrames >= targetFrames) return;
+            root.Measure(new Size(W, H));
+            root.Arrange(new Rect(0, 0, W, H));
+            root.UpdateLayout();
+            rtb.Clear();
+            rtb.Render(root);
+            rtb.CopyPixels(buf, stride, 0);
+            while (capturedFrames < targetFrames && capturedFrames < 60 * 22)
+            {
+                fs.Write(buf, 0, buf.Length);
+                capturedFrames++;
+            }
+        }
+
+        _promoClock.Restart();
+        capClock.Restart();
+        System.Windows.Media.CompositionTarget.Rendering += CaptureFrame;
+        Task WWait(double s) => Task.Delay(TimeSpan.FromSeconds(s));
+
+        // Scene 1: Compact pill + cursor reach + click
+        SetCaption("OpenIsland v2.0 · Liquid Glass", "Нативный островок для Windows 10/11 на .NET 10 с пружинной физикой");
+        _cur = Center(Island, 0.75, 1) + new Vector(100, 180);
+        _curTarget = _cur;
+        _cursorOn = true;
+        await WWait(0.8);
+        _curTarget = Center(Island, 0.55, 0.7);
+        await WWait(1.2);
+        Click();
+        await WWait(0.3);
+
+        // Scene 2: Home tab
+        _pinnedOpen = true;
+        TabHome.IsChecked = true;
+        Expand();
+        _cursorOn = false;
+        SetCaption("Главная и быстрые действия", "Скриншоты, OCR, QR-код, пипетка, запись экрана, команда и погода");
+        await WWait(2.8);
+
+        // Scene 3: OpenCode AI Hub
+        TabOpenCode.IsChecked = true;
+        await WWait(0.08);
+        SeedOpenCodeDemoUi();
+        Remeasure();
+        SetCaption("OpenCode AI Hub (Ctrl+Alt+O)", "Сессии, модели, стриминг ответа, diff и разрешения в один клик");
+        await WWait(3.1);
+
+        // Scene 4: Music + Vinyl + Lyrics
+        TabMusic.IsChecked = true;
+        SetCaption("Музыка, винил и караоке", "Плеер с синхронными словами песен, волной звука и эквалайзером");
+        await WWait(2.7);
+
+        // Scene 5: Weather -> System & Dev Processes
+        TabWeather.IsChecked = true;
+        SetCaption("Погода и календарь", "Почасовой прогноз Open-Meteo, ветер, УФ-индекс и напоминания");
+        await WWait(1.6);
+
+        TabSystem.IsChecked = true;
+        await WWait(0.08);
+        SeedProcessesDemoUi();
+        Remeasure();
+        SetCaption("Система, процессы и порты", "CPU, RAM, GPU и список активных dev-процессов с локальными портами");
+        await WWait(2.0);
+
+        // Scene 6: Command Bar + Compact countdown toast
+        OpenCommandBar();
+        CmdBarBox.Text = "таймер 10";
+        SetCaption("Строка команд (Alt+Space)", "Программы, калькулятор, таймер, напоминания и команды > cmd");
+        await WWait(1.5);
+
+        CloseCommandBar();
+        _pinnedOpen = false;
+        SetMode(Mode.Compact);
+        _timer.SetKind(TimerKind.Timer);
+        _timer.SetDuration(TimeSpan.FromMinutes(10));
+        _timer.Start();
+        ShowToast("\uE945", "OpenIsland 2.0", "github.com/mmmatveyz/OpenIsland", null, (Brush)FindResource("Accent"), ms: 2200);
+        SetCaption("Готово к работе", "Бесплатный Open Source (MIT) · Нативный WPF .NET 10");
+        await WWait(2.2);
+        _timer.Reset();
+
+        capturing = false;
+        System.Windows.Media.CompositionTarget.Rendering -= CaptureFrame;
+        System.Windows.Media.CompositionTarget.Rendering -= PromoFrame;
+        fs.Flush();
+        stageWin.Close();
+        Log.Write($"readme-video: captured {capturedFrames} frames to {rawPath}");
+        await Task.Delay(200);
         Application.Current.Shutdown();
     }
 }
