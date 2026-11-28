@@ -59,7 +59,7 @@ jobs:
           $assets += @(Get-ChildItem 'bin/installer-out/*.exe' | ForEach-Object { $_.FullName })
           if ("$notes".Trim()) {
             $notes | Set-Content notes.md -Encoding utf8
-            gh release create $env:TAG $assets --title "Open Island $env:TAG" --notes-file notes.md
+            gh release create $env:TAG $assets --title "OpenIsland $env:TAG" --notes-file notes.md
           } else {
-            gh release create $env:TAG $assets --title "Open Island $env:TAG" --generate-notes
+            gh release create $env:TAG $assets --title "OpenIsland $env:TAG" --generate-notes
           }
