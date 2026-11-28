@@ -1,316 +1,171 @@
-using System;
-using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
+using DynamicIsland.Services;
 
-namespace OpenIsland;
+namespace DynamicIsland;
 
+/// <summary>Weather tab: tiles like in the iOS weather app.</summary>
 public partial class MainWindow
 {
-    readonly WeatherService _weather = new();
+    private readonly WeatherService _weather = new();
+    private readonly DispatcherTimer _weatherRefresh = new() { Interval = TimeSpan.FromMinutes(15) };
 
-    void InitWeather()
+    private async Task InitWeatherAsync()
     {
-        _weather.Changed += () => Dispatcher.Invoke(SyncWeatherUI);
+        CityBox.Text = _settings.City;
+        DrawPressureArc(PressureArcBg, 1);
+        _weatherRefresh.Tick += async (_, _) => await RefreshWeatherAsync();
+        _weatherRefresh.Start();
+        // the last weather at once (marked with its time if old), the fresh one when the network answers
+        if (_lastWeather == null && WeatherService.LoadSaved(_settings.City) is { } saved) ApplyWeather(saved);
+        // after sleep the weather is hours old: ask again as soon as the network is back
+        Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
+        {
+            if (e.Mode != Microsoft.Win32.PowerModes.Resume) return;
+            Dispatcher.BeginInvoke(async () => { await Task.Delay(5000); _weatherFailures = 0; await RefreshWeatherAsync(); });
+        };
+        await RefreshWeatherAsync();
     }
 
-    void SyncWeatherUI()
+    private bool _weatherLoaded;
+    private int _weatherFailures;
+
+    private async Task RefreshWeatherAsync()
     {
-        CurrentWeather? current = _weather.Current;
-        bool loading = _weather.IsLoading;
-
-        if (MenuWeatherTemp != null)
+        WeatherStatus.Text = L.T("Обновляю…");
+        try
         {
-            MenuWeatherTemp.Text = current != null ? current.FormattedTemp : (loading ? "..." : "");
-        }
-
-        if (WeatherCityChangeButton != null)
-        {
-            WeatherCityChangeButton.Content = "Город";
-            WeatherCityChangeButton.ToolTip = _weather.IsManualLocation
-                ? "Город задан вручную (нажмите для смены или сброса на авто по IP)"
-                : "Выбрать другой город вручную";
-        }
-
-        if (current == null)
-        {
-            if (WeatherConditionText != null)
-                WeatherConditionText.Text = loading ? "Загрузка прогноза..." : (_weather.LastError ?? "Нет данных");
-            if (WeatherLoading != null)
-                WeatherLoading.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
-            return;
-        }
-
-        if (WeatherCityText != null)
-        {
-            WeatherCityText.Text = current.CityName.ToUpperInvariant();
-        }
-
-        if (WeatherBigTemp != null) WeatherBigTemp.Text = current.FormattedTemp;
-        if (WeatherConditionText != null) WeatherConditionText.Text = current.Condition.Description;
-        if (WeatherFeelsText != null) WeatherFeelsText.Text = $"Ощущается как {current.FormattedApparent}";
-        if (WeatherIcon != null) WeatherIcon.Kind = current.Condition.Glyph;
-
-        if (WeatherWindText != null) WeatherWindText.Text = current.FormattedWind;
-        if (WeatherHumidityText != null) WeatherHumidityText.Text = current.FormattedHumidity;
-        if (WeatherPrecipText != null) WeatherPrecipText.Text = current.FormattedPrecipitation;
-        if (WeatherUpdatedText != null) WeatherUpdatedText.Text = $"Обновлено в {current.UpdatedAt:HH:mm}";
-
-        if (WeatherLoading != null)
-            WeatherLoading.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
-
-        BuildHourlyForecast(current);
-    }
-
-    void BuildHourlyForecast(CurrentWeather current)
-    {
-        if (WeatherHourlyList == null) return;
-        WeatherHourlyList.Children.Clear();
-
-        foreach (HourlyForecast h in current.Hourly)
-        {
-            var pill = new Border
+            var place = await _weather.ResolveAsync(_settings.City);
+            if (place == null)
             {
-                Background = _cardSectionBackground,
-                CornerRadius = new CornerRadius(12),
-                Width = 52,
-                Height = 84,
-                Margin = new Thickness(3, 0, 3, 0),
-                Padding = new Thickness(4, 6, 4, 6),
-            };
-
-            var stack = new StackPanel
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-
-            var timeBlock = new TextBlock
-            {
-                Text = h.HourText,
-                FontSize = 10,
-                Foreground = _dim,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 4),
-            };
-
-            var icon = new Icon
-            {
-                Kind = h.Condition.Glyph,
-                Width = 18,
-                Height = 18,
-                Fill = _textPrimary,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 0, 0, 4),
-            };
-
-            var tempBlock = new TextBlock
-            {
-                Text = h.FormattedTemp,
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = _textPrimary,
-                HorizontalAlignment = HorizontalAlignment.Center,
-            };
-
-            stack.Children.Add(timeBlock);
-            stack.Children.Add(icon);
-            stack.Children.Add(tempBlock);
-            pill.Child = stack;
-
-            WeatherHourlyList.Children.Add(pill);
-        }
-    }
-
-    void WeatherHourlyScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        if (WeatherHourlyScroll != null)
-        {
-            WeatherHourlyScroll.ScrollToHorizontalOffset(WeatherHourlyScroll.HorizontalOffset - (e.Delta * 0.75));
-            e.Handled = true;
-        }
-    }
-
-    void WeatherRow_Click(object sender, RoutedEventArgs e)
-    {
-        ShowPanel(Panel.Weather);
-        // Данные могли обновиться, пока карточка была закрыта (кэш или смена темы).
-        SyncWeatherUI();
-        _ = _weather.GetWeatherAsync();
-    }
-
-    void WeatherBack_Click(object sender, RoutedEventArgs e)
-    {
-        LeaveTextEntry();
-        if (WeatherCityPanel != null) WeatherCityPanel.Visibility = Visibility.Collapsed;
-        ShowPanel(Panel.Menu);
-    }
-
-    void WeatherRefresh_Click(object sender, RoutedEventArgs e)
-    {
-        SoundFx.Play(SoundCue.Click);
-        _ = _weather.GetWeatherAsync(force: true);
-    }
-
-    void WeatherCityChange_Click(object sender, RoutedEventArgs e)
-    {
-        if (WeatherCityPanel == null) return;
-        bool opening = WeatherCityPanel.Visibility != Visibility.Visible;
-        WeatherCityPanel.Visibility = opening ? Visibility.Visible : Visibility.Collapsed;
-        SoundFx.Play(opening ? SoundCue.Pop : SoundCue.Tuck);
-
-        if (opening)
-        {
-            EnterTextEntry();
-            if (WeatherCitySearchBox != null)
-            {
-                WeatherCitySearchBox.Text = "";
-                WeatherCitySearchBox.Focus();
+                WeatherStatus.Text = string.IsNullOrWhiteSpace(_settings.City) ? L.T("Впишите город и нажмите Enter") : L.T("Город не найден");
+                HomeWDesc.Text = L.T("Укажите город");
+                _weatherRefresh.Interval = TimeSpan.FromMinutes(15);
+                return;
             }
-            if (WeatherCitySearchResults != null) WeatherCitySearchResults.Children.Clear();
-            if (WeatherCitySearchStatus != null) WeatherCitySearchStatus.Visibility = Visibility.Collapsed;
+            var fresh = await _weather.GetAsync(place) with { City = _settings.City.Trim(), FetchedAt = DateTime.Now };
+            ApplyWeather(fresh);
+            if (!Settings.ReadOnly) WeatherService.Save(fresh);
+            WeatherStatus.Text = L.T("Обновлено в ") + DateTime.Now.ToString("HH:mm");
+            _weatherLoaded = true;
+            _weatherFailures = 0;
+            _weatherRefresh.Interval = TimeSpan.FromMinutes(15);
         }
-        else
+        catch (Exception ex)
         {
-            LeaveTextEntry();
+            // Typical right after Windows starts: the island is up before the network is.
+            // The city is still saved - just try again soon (5 s, 10 s, 20 s … up to a minute).
+            _weatherFailures++;
+            if (_weatherFailures == 1 || _weatherFailures % 20 == 0) Log.Write("weather: " + ex.Message);
+            var retry = TimeSpan.FromSeconds(Math.Min(60, 5 * Math.Pow(2, Math.Min(4, _weatherFailures - 1))));
+            _weatherRefresh.Interval = retry;
+            WeatherStatus.Text = L.F("Нет связи, повторю через {0} с", (int)retry.TotalSeconds);
+            if (!_weatherLoaded) HomeWDesc.Text = L.F("{0} · жду сеть…", _settings.City);
         }
     }
 
-    void WeatherCityPanelClose_Click(object sender, RoutedEventArgs e)
-    {
-        if (WeatherCityPanel != null) WeatherCityPanel.Visibility = Visibility.Collapsed;
-        LeaveTextEntry();
-        SoundFx.Play(SoundCue.Tuck);
-    }
+    /// <summary>Tests: the weather on screen is made up; real updates (the user's city) must not replace it.</summary>
+    private bool _weatherFrozen;
 
-    void WeatherCitySearchBox_GotFocus(object sender, RoutedEventArgs e)
+    private void ApplyWeather(WeatherData w)
     {
-        EnterTextEntry();
-    }
+        if (_weatherFrozen) return;
+        _lastWeather = w;
+        string glyph = WeatherService.Glyph(w.Code, w.IsDay);
+        string desc = WeatherService.Describe(w.Code);
+        Brush iconBrush = glyph is "☀" or "⛅"
+            ? (Brush)FindResource("Warm")
+            : new SolidColorBrush(Color.FromRgb(0xA8, 0xC4, 0xE0));
 
-    void WeatherCitySearchBox_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        EnterTextEntry();
-        WeatherCitySearchBox?.Focus();
-    }
+        CompactWeatherIcon.Text = HomeWIcon.Text = NowIcon.Text = glyph;
+        CompactWeatherIcon.Foreground = HomeWIcon.Foreground = NowIcon.Foreground = iconBrush;
+        CompactTemp.Text = HomeWTemp.Text = NowTemp.Text = Deg(w.Temp);
+        HomeWDesc.Text = $"{desc} · {w.Place}";
 
-    void WeatherCitySearchBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        if (WeatherCitySearchHint == null || WeatherCitySearchBox == null) return;
-        bool empty = string.IsNullOrEmpty(WeatherCitySearchBox.Text);
-        WeatherCitySearchHint.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-        if (!empty && _panel == Panel.Weather)
+        NowPlace.Text = w.Place.ToUpperInvariant();
+        NowDesc.Text = desc;
+        NowFeels.Text = L.F("Ощущается {0} · ↑{1} ↓{2}", Deg(w.FeelsLike), Deg(w.Max), Deg(w.Min));
+
+        WindSpeed.Text = L.F("{0:0.#} м/с", w.WindSpeed);
+        WindDir.Text = WeatherService.Compass(w.WindFrom);
+        WindArrow.Angle = w.WindFrom + 180; // where the wind blows to
+
+        HumidityText.Text = $"{Math.Round(w.Humidity)}%";
+        HumidityScale.ScaleX = Math.Clamp(w.Humidity / 100, 0, 1);
+        DewText.Text = w.Humidity < 35 ? L.T("Сухо") : w.Humidity < 65 ? L.T("Комфортно") : w.Humidity < 85 ? L.T("Влажно") : L.T("Очень влажно");
+
+        PressureText.Text = Math.Round(w.PressureMm).ToString();
+        DrawPressureArc(PressureArc, Math.Clamp((w.PressureMm - 720) / 70, 0.02, 1));
+
+        // sun on its arc
+        double t = (DateTime.Now - w.Sunrise).TotalMinutes / Math.Max(1, (w.Sunset - w.Sunrise).TotalMinutes);
+        bool day = t is >= 0 and <= 1;
+        t = Math.Clamp(t, 0, 1);
+        double x = (1 - t) * (1 - t) * 4 + 2 * (1 - t) * t * 60 + t * t * 116;
+        double y = (1 - t) * (1 - t) * 40 + 2 * (1 - t) * t * -18 + t * t * 40;
+        Canvas.SetLeft(SunDot, x - 6);
+        Canvas.SetTop(SunDot, y - 6);
+        SunDot.Opacity = day ? 1 : 0.35;
+        SunriseText.Text = "↑ " + w.Sunrise.ToString("HH:mm");
+        SunsetText.Text = "↓ " + w.Sunset.ToString("HH:mm");
+
+        UvText.Text = Math.Round(w.Uv).ToString();
+        UvDesc.Text = w.Uv < 3 ? L.T("Низкий") : w.Uv < 6 ? L.T("Умеренный") : w.Uv < 8 ? L.T("Высокий") : w.Uv < 11 ? L.T("Очень высокий") : L.T("Экстремальный");
+        Canvas.SetLeft(UvMarker, Math.Clamp(w.Uv / 11, 0, 1) * 122 - 5);
+
+        PrecipText.Text = L.F("{0:0.#} мм", w.PrecipToday);
+        PrecipDesc.Text = w.PrecipNow > 0
+            ? L.F("Сейчас идёт: {0:0.#} мм · вероятность {1}%", w.PrecipNow, Math.Round(w.PrecipChance))
+            : L.F("За сегодня · вероятность {0}%", Math.Round(w.PrecipChance));
+
+        HoursPanel.Children.Clear();
+        foreach (var h in w.Hours.Take(4))
         {
-            _collapseTimeout.Cancel();
-            _collapseTimeout.Start(LongCollapseDelay);
+            var col = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center };
+            col.Children.Add(new TextBlock { Text = h.Time.ToString("HH"), FontSize = 10.5, Foreground = (Brush)FindResource("Fg3"), HorizontalAlignment = HorizontalAlignment.Center });
+            col.Children.Add(new TextBlock { Text = WeatherService.Glyph(h.Code, h.IsDay), FontFamily = (FontFamily)FindResource("SymbolFont"), FontSize = 15, Margin = new Thickness(0, 5, 0, 5), HorizontalAlignment = HorizontalAlignment.Center });
+            col.Children.Add(new TextBlock { Text = Deg(h.Temp), FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Center });
+            HoursPanel.Children.Add(col);
         }
     }
 
-    void WeatherCitySearchBox_KeyDown(object sender, KeyEventArgs e)
+    /// <summary>240° gauge arc, filled to <paramref name="fraction"/>.</summary>
+    private static void DrawPressureArc(System.Windows.Shapes.Path path, double fraction)
     {
-        if (e.Key == Key.Enter)
-        {
-            e.Handled = true;
-            PerformCitySearch();
-        }
-        else if (e.Key == Key.Escape)
-        {
-            e.Handled = true;
-            WeatherCityPanelClose_Click(sender, e);
-        }
+        const double cx = 39, cy = 38, r = 32, start = 210, sweep = 240;
+        Point P(double deg) => new(cx + r * Math.Cos(deg * Math.PI / 180), cy - r * Math.Sin(deg * Math.PI / 180));
+        double end = start - sweep * fraction;
+        var fig = new PathFigure { StartPoint = P(start), IsClosed = false };
+        fig.Segments.Add(new ArcSegment(P(end), new Size(r, r), 0, sweep * fraction > 180, SweepDirection.Clockwise, true));
+        path.Data = new PathGeometry([fig]);
     }
 
-    void WeatherCityFind_Click(object sender, RoutedEventArgs e)
+    private static string Deg(double t) => $"{(int)Math.Round(t)}°";
+
+    private async void CityBox_KeyDown(object sender, KeyEventArgs e)
     {
-        PerformCitySearch();
+        if (e.Key != Key.Enter) return;
+        _settings.City = CityBox.Text.Trim();
+        _settings.Save();
+        Keyboard.ClearFocus();
+        await RefreshWeatherAsync();
     }
 
-    async void PerformCitySearch()
+    private async void RefreshWeather_Click(object sender, RoutedEventArgs e)
     {
-        string query = WeatherCitySearchBox?.Text?.Trim() ?? "";
-        if (query.Length < 2)
+        if (CityBox.Text.Trim() != _settings.City)
         {
-            if (WeatherCitySearchStatus != null)
-            {
-                WeatherCitySearchStatus.Text = "Введите минимум 2 символа";
-                WeatherCitySearchStatus.Visibility = Visibility.Visible;
-            }
-            return;
+            _settings.City = CityBox.Text.Trim();
+            _settings.Save();
         }
-
-        if (WeatherCitySearchStatus != null)
-        {
-            WeatherCitySearchStatus.Text = "Поиск...";
-            WeatherCitySearchStatus.Visibility = Visibility.Visible;
-        }
-        if (WeatherCitySearchResults != null) WeatherCitySearchResults.Children.Clear();
-
-        IReadOnlyList<GeoCity> cities = await _weather.SearchCitiesAsync(query);
-
-        if (WeatherCitySearchResults == null || WeatherCitySearchStatus == null) return;
-
-        WeatherCitySearchResults.Children.Clear();
-
-        if (cities.Count == 0)
-        {
-            WeatherCitySearchStatus.Text = "Ничего не найдено";
-            WeatherCitySearchStatus.Visibility = Visibility.Visible;
-            return;
-        }
-
-        WeatherCitySearchStatus.Visibility = Visibility.Collapsed;
-
-        foreach (GeoCity city in cities)
-        {
-            var btn = new Button
-            {
-                Style = (Style)FindResource("RowButton"),
-                Height = 32,
-                Margin = new Thickness(0, 1, 0, 1),
-                Padding = new Thickness(6, 4, 6, 4),
-            };
-
-            var stack = new StackPanel { Orientation = Orientation.Horizontal };
-            var icon = new Icon
-            {
-                Kind = Glyph.Pin,
-                Width = 14,
-                Height = 14,
-                Fill = _dim,
-                Margin = new Thickness(0, 0, 6, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var nameBlock = new TextBlock
-            {
-                Text = city.DisplayName,
-                FontSize = 12,
-                Foreground = ThemeService.PrimaryBrush,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-            };
-            stack.Children.Add(icon);
-            stack.Children.Add(nameBlock);
-            btn.Content = stack;
-
-            btn.Click += async (_, _) =>
-            {
-                SoundFx.Play(SoundCue.Click);
-                if (WeatherCityPanel != null) WeatherCityPanel.Visibility = Visibility.Collapsed;
-                LeaveTextEntry();
-                await _weather.SetManualCityAsync(city);
-            };
-
-            WeatherCitySearchResults.Children.Add(btn);
-        }
+        await RefreshWeatherAsync();
     }
 
-    async void WeatherAutoIp_Click(object sender, RoutedEventArgs e)
+    private void HomeWeather_Click(object sender, MouseButtonEventArgs e)
     {
-        SoundFx.Play(SoundCue.Click);
-        if (WeatherCityPanel != null) WeatherCityPanel.Visibility = Visibility.Collapsed;
-        LeaveTextEntry();
-        await _weather.ResetToAutoLocationAsync();
+        if (!_justDragged) TabWeather.IsChecked = true;
     }
 }

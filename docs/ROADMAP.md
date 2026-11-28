@@ -2,6 +2,8 @@
 
 План развития. Отметки отражают фактическое состояние нативной WPF-версии (`desktop/OpenIsland`).
 
+- [x] **Полная смена UI-базы на Atoll (v2.0.0)**: переход на архитектуру MIT-проекта `Fuwni/dynamic-island-windows` (.NET 10, Liquid Glass HLSL-шейдер, `RubberStack` вкладки, `JellySlider`, `MenuMorph`, встроенные страницы Погоды, Музыки, Таймера, Буфера, Заметок, Календаря, Системы, Виджетов) с сохранением **OpenCode AI Hub** (`TabOpenCode` / `OpenCodePage`, `MainWindow.OpenCode.cs`) и карточки **«Процессы и порты»** (`MainWindow.Processes.cs`) в `SystemPage`.
+
 ---
 
 ## 📌 Фаза 1: Фундамент и островной UI — **готово**

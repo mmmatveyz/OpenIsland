@@ -13,7 +13,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       # Warnings are errors: the project must build at 0 warnings / 0 errors.
       - name: Build
@@ -42,15 +42,11 @@ jobs:
           -p:DebugType=none
           -o out
 
-      - name: Check single-file output
+      - name: Check published output
         shell: pwsh
         run: |
-          $extra = @(Get-ChildItem out -Recurse -File | Where-Object { $_.Name -ne 'OpenIsland.exe' })
-          if ($extra.Count -gt 0) {
-            $extra | ForEach-Object { Write-Host "Unexpected: $($_.FullName)" }
-            throw 'Portable publish produced files besides OpenIsland.exe.'
-          }
-          Write-Host 'Portable output is a single OpenIsland.exe.'
+          if (-not (Test-Path 'out/OpenIsland.exe')) { throw 'out/OpenIsland.exe was not produced.' }
+          Write-Host 'Portable OpenIsland.exe published cleanly.'
 
       - name: Install Inno Setup
         shell: pwsh
@@ -66,7 +62,7 @@ jobs:
             (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
           ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
           if (-not $iscc) { throw 'ISCC.exe not found.' }
-          & $iscc 'installer\OpenIsland.iss' '/DMyAppVersion=0.0.0-ci' '/DSourceExe=..\out\OpenIsland.exe'
+          & $iscc 'installer\OpenIsland.iss' '/DMyAppVersion=0.0.0-ci' '/DSourceDir=..\out'
           if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
           $setup = Get-ChildItem 'bin/installer-out/*.exe' | Select-Object -First 1
           if (-not $setup) { throw 'Installer was not produced.' }

@@ -1,15 +1,15 @@
 ﻿; Inno Setup 6 script for OpenIsland.
-; Build: ISCC.exe OpenIsland.iss /DMyAppVersion=1.3.6
-; By default it packages the portable build from ..\bin\installer-input\OpenIsland.exe.
+; Build: ISCC.exe OpenIsland.iss /DMyAppVersion=2.0.0
+; By default it packages the portable build from ..\bin\installer-input.
 ; The app is per-user (localappdata), so the built-in updater can replace the exe
 ; without elevation, and no admin rights are required to install.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.3.6"
+  #define MyAppVersion "2.0.0"
 #endif
 
-#ifndef SourceExe
-  #define SourceExe "..\bin\installer-input\OpenIsland.exe"
+#ifndef SourceDir
+  #define SourceDir "..\bin\installer-input"
 #endif
 
 #define MyAppName "OpenIsland"
@@ -55,7 +55,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "autostart"; Description: "{cm:AutostartTask}"
 
 [Files]
-Source: "{#SourceExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\OpenIsland.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\Assets\*"; DestDir: "{app}\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: DirExists(ExpandConstant('{#SourceDir}\Assets'))
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

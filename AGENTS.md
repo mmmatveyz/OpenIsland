@@ -17,12 +17,12 @@
 
 | Компонент | Технология | Обоснование |
 | :--- | :--- | :--- |
-| **Десктопное ядро и UI** | **C# WPF (.NET 8, `net8.0-windows10.0.19041.0`)** | Нативное оверлейное окно поверх всех окон, пружинная физика, ~150 МБ приватной памяти вместо Chromium-процессов и аппаратное ускорение Direct3D. |
-| **Отрисовка островка** | WPF + `DrawingVisual`, Windows.UI.Composition | Стекло, блики, тени, спектр и кастомные виджеты без тяжёлых сторонних UI-библиотек. |
-| **Интеграция с ИИ** | **OpenCodeService (REST + SSE)** | Сессии, модели, промпты, статусы, события `session.execution.*`, `session.text.*`, `permission.*` в реальном времени. |
-| **Авторизация в OpenCode** | **Автоматический пейринг (`opencode pair`)** + DPAPI | Токен получается без ручного ввода и хранится зашифрованным для текущего пользователя. |
-| **Настройки** | Реестр `HKCU\Software\OpenIsland` (со старым ключом `Software\DynamicIsland` — авто-миграция при первом чтении) | Простое персистентное хранение без внешних файлов; автозапуск — `HKCU\...\CurrentVersion\Run` (значение `OpenIsland`). |
-| **Обновления** | GitHub Releases (`mmmatveyz/OpenIsland`) | Проверка `releases/latest`, скачивание ассета `OpenIsland.exe` и сверка `sha256`-дайджеста. |
+| **Десктопное ядро и UI** | **C# WPF (.NET 10, `net10.0-windows10.0.19041.0`, x64)** | На базе Atoll (MIT): нативное оверлейное окно, Liquid Glass (`GlassEffect`), `RubberStack`, `JellySlider`, `MenuMorph`. |
+| **Отрисовка островка** | WPF + `ShaderEffect` (HLSL `GlassEffect`), `BlurEffect` | Настоящее преломление краёв, хроматическая аберрация, сезонные сцены и блики. |
+| **Интеграция с ИИ** | **OpenCodeService (REST + SSE)** | Вкладка `TabOpenCode` / `OpenCodePage`: сессии, модели, промпты, диффы, `session.execution.*`, `permission.*`. |
+| **Авторизация в OpenCode** | **Автоматический пейринг (`opencode pair`)** + DPAPI | Токен хранится в `%LOCALAPPDATA%\OpenIsland\opencode-token.bin` (`ProtectedData`, `CurrentUser`). |
+| **Настройки** | JSON `%APPDATA%\OpenIsland\settings.json` | Профили тем, вкладки, виджеты; автозапуск — `HKCU\...\CurrentVersion\Run` (`OpenIsland`). |
+| **Обновления** | GitHub Releases (`mmmatveyz/OpenIsland`) | Проверка `releases/latest`, скачивание установщика `OpenIslandSetup-*.exe` и сверка `sha256`-дайджеста. |
 
 ---
 

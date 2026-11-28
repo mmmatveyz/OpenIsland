@@ -1,265 +1,333 @@
-using System.Windows;
-using System.Windows.Controls;
+﻿using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using static OpenIsland.Motion;
+using System.Windows.Shapes;
+using DynamicIsland.Services;
 
-namespace OpenIsland;
+namespace DynamicIsland;
 
+/// <summary>Music: now playing, lyrics, app volume, equalizer and the liquid wave.</summary>
 public partial class MainWindow
 {
-    const double FullCoverSize = 64, CoverRadius = 16;
-    const double PlayerHeight = 176;
-    const double PausedCoverScale = 0.85;
-    const double SkipMemorySeconds = 3;
-    const double SourceSwitchCooldown = 0.25;
-    const double EqFrameSeconds = 0.012;
-    const double ToastSeconds = 3.2;
-    const double PeakFallback = 0.4;
-    const double IconBlur = 6;
-    const string UnknownArtist = "Неизвестный исполнитель";
-    static readonly Duration TintTime = Ms(450);
-    static readonly Thickness TimerMargin = new(0, 0, 10, 0);
-    static readonly Thickness TimerMarginWithEq = new(0, 0, 40, 0);
+    private readonly MediaService _media = new();
+    private readonly AudioService _audio = new();
+    private readonly LyricsService _lyrics = new();
+    private MediaSnapshot? _lastMedia;
+    private Lyrics? _currentLyrics;
+    private string _lyricsKey = "";
+    /// <summary>Lyrics follow this clock, not the player's rare and jumpy reports.</summary>
+    private readonly PlaybackClock _lyricsClock = new();
+    private int _lyricIndex = int.MinValue;
+    private bool _eqRunning;
+    private bool _volumeUpdating;
 
-    readonly SpectrumService _spectrum = new();
-    readonly float[] _bands = new float[SpectrumService.Bands];
-    readonly SpectrumLevels _backdropLevels = new();
-    readonly SolidColorBrush _accentBrush = new(Colors.White);
-    readonly Spring _coverLeft = new(0), _coverTop = new(0), _coverSize = new(FullCoverSize);
-    readonly Spring _barsRight = new(0), _barsCenterY = new(0), _barsWidth = new(1), _barsHeight = new(1), _barsOpen = new(0);
-    readonly Spring _coverScale = new(1);
-    readonly Spring _coverSnapX = new(0, 200, 28), _coverSnapY = new(0, 200, 28);
-    readonly Spring[] _spotSprings;
-    readonly FrameLoop _eqLoop;
-    ImageSource? _cover;
-    Color? _rimColor;
-    string _lastTitle = "";
-    DateTime _lastPlayedAt = DateTime.MinValue;
-    bool _shownPlaying;
-    int _skipDirection = 1;
-    double _skipAt = -SkipMemorySeconds;
-    double _sourceSwitchedAt = -SkipMemorySeconds;
-    string _source = "", _sourceName = "";
-
-    Color AccentColor => Settings.Accent ?? (_media.Accent == Colors.White && !ThemeService.IsDark ? Color.FromRgb(0x1C, 0x1C, 0x1E) : _media.Accent);
-
-    bool IsEqVisible => MediaSpots.ContainsKey(_view);
-
-    void OnMediaChanged()
+    private async Task InitMediaAsync()
     {
-        string title = _media.HasTrack ? _media.Name : "";
-        bool newTrack = title.Length > 0 && title != _lastTitle;
-        _lastTitle = title;
-
-        bool asked = _clock.Elapsed.TotalSeconds - _sourceSwitchedAt < SkipMemorySeconds;
-        string source = _media.Source;
-        bool turned = source != _source && asked;
-        if (source != _source) _sourceName = asked ? SourceApp.Name(source) : "";
-        else if (newTrack && !asked) _sourceName = "";
-        _source = source;
-
-        string artist = string.IsNullOrWhiteSpace(_media.Artist) ? UnknownArtist : _media.Artist;
-        TitleBig.Text = ToastTitle.Text = title;
-        ArtistBig.Text = ToastArtist.Text = _sourceName.Length > 0 ? _sourceName + " · " + artist : artist;
-
-        bool track = _media.HasTrack;
-        MenuPlayerRow.IsEnabled = track;
-        MenuPlayerRow.Opacity = track ? 1 : 0.45;
-        MenuPlayerTrack.Text = track ? _media.Name : "";
-
-        if (!ReferenceEquals(_cover, _media.Art))
+        _media.Changed += () => Dispatcher.BeginInvoke(UpdateMediaUi);
+        ArtRecord.Toggled += () => _ = _media.TogglePlayPause();
+        SeekSlider.Format = v => _lastMedia is { } sm && sm.Duration > TimeSpan.Zero ? FormatTime(TimeSpan.FromSeconds(v * sm.Duration.TotalSeconds)) : "0:00";
+        SeekSlider.Released += v =>
         {
-            _cover = _media.Art;
-            int heading = _clock.Elapsed.TotalSeconds - _skipAt < SkipMemorySeconds ? _skipDirection : 1;
-            Art.Show(_cover, heading);
-            SyncAccent();
+            if (_lastMedia is not { } sm || sm.Duration <= TimeSpan.Zero) return;
+            var to = TimeSpan.FromSeconds(sm.Duration.TotalSeconds * v);
+            // pictures and tests: the demo song moves, the user's real player is left alone
+            if (_demoMedia != null) { _demoMedia = _demoMedia with { Position = to, PositionUpdatedAt = DateTimeOffset.Now }; UpdateMediaUi(); return; }
+            _ = _media.Seek(to);
+        };
+        // while the thumb is held, the time on the left is where the song will jump to
+        SeekSlider.ValueChanged += (_, e) =>
+        {
+            if (!SeekSlider.IsDragging || _lastMedia is not { } sm || sm.Duration <= TimeSpan.Zero) return;
+            var at = TimeSpan.FromSeconds(e.NewValue * sm.Duration.TotalSeconds);
+            Elapsed.Text = FormatTime(at);
+            Remaining.Text = "-" + FormatTime(sm.Duration - at);
+        };
+        Safely("music player", InitMusicPlayer);
+        try { await _media.InitAsync(); } catch { /* media API unavailable */ }
+        UpdateMediaUi();
+    }
+
+    private System.Windows.Media.Imaging.BitmapImage? _lastArt;
+    private DateTime? _pausedSince;
+    private static readonly TimeSpan PausedHideAfter = TimeSpan.FromMinutes(2);
+
+    private bool PausedTooLong => _pausedSince is DateTime p && DateTime.Now - p > PausedHideAfter;
+
+    private void UpdateMediaUi()
+    {
+        var m = _demoIdle ? null : _demoMedia ?? _media.Current;
+        // a forgotten paused tab shouldn't sit on the island forever
+        if (m != null && !m.IsPlaying)
+        {
+            _pausedSince ??= DateTime.Now;
+            if (PausedTooLong) m = null;
+        }
+        else _pausedSince = null;
+        bool wasPlaying = _lastMedia?.IsPlaying == true;
+        _lastMedia = m;
+        bool playing = m?.IsPlaying == true;
+        bool hasTrack = m != null && (m.Title.Length > 0 || m.Artist.Length > 0);
+
+        TrackTitle.Text = HomeTrack.Text = BarTitle.Text = hasTrack ? (m!.Title.Length > 0 ? m.Title : L.T("Без названия")) : L.T("Ничего не играет");
+        TrackArtist.Text = HomeArtist.Text = BarArtist.Text = hasTrack ? m!.Artist : L.T("Включите музыку в любом плеере");
+        TrackSource.Text = hasTrack ? m!.SourceApp : "";
+
+        if (m?.Art != null)
+        {
+            var brush = new ImageBrush(m.Art) { Stretch = Stretch.UniformToFill };
+            MiniArt.Background = HomeArt.Background = BarArt.Background = brush;
+            HomeArtPlaceholder.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            MiniArt.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "ChipBg");
+            HomeArt.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "ChipBg");
+            BarArt.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "ChipBg");
+            HomeArtPlaceholder.Visibility = Visibility.Visible;
+        }
+        ArtRecord.SetCover(m?.Art);
+
+        // equaliser, glow and character accents take the cover's colour
+        if (!ReferenceEquals(m?.Art, _lastArt))
+        {
+            _lastArt = m?.Art;
+            _albumColor = _lastArt != null ? DominantColor(_lastArt) : null;
+            foreach (var bar in EqBars.Children.OfType<Rectangle>())
+            {
+                if (_albumColor is Color ac) bar.Fill = new SolidColorBrush(ac);
+                else bar.SetResourceReference(Shape.FillProperty, "Accent");
+            }
         }
 
-        if (_media.IsPlaying != _shownPlaying)
+        ArtRecord.SetPlaying(playing);
+        TrackTitle.Playing = playing;
+        MusicBars.SetPlaying(playing);
+        PlayPauseButton.Content = HomePlay.Content = BarPlay.Content = playing ? "" : "";
+        UpdateEyesVisibility();
+        SetEqualizer(playing && !_gameFront);
+        if (playing) StartRendering(); // liquid wave
+
+        if (wasPlaying != playing)
         {
-            _shownPlaying = _media.IsPlaying;
-            SwapIcons(_shownPlaying ? PlayIcon : PauseIcon, _shownPlaying ? PauseIcon : PlayIcon, MediaBigView.IsVisible);
-        }
-        if (_media.IsPlaying || turned) _lastPlayedAt = DateTime.UtcNow;
-
-        if (turned || (newTrack && _media.IsPlaying)) ShowTransient(View.Toast, ToastSeconds);
-        UpdateView();
-    }
-
-    static void SwapIcons(FrameworkElement leave, FrameworkElement enter, bool animate)
-    {
-        Duration quick = Ms(animate ? 150 : 0), slow = Ms(animate ? 360 : 0);
-
-        leave.RenderTransform.AnimateScale(new DoubleAnimation(0.5, quick) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } });
-        leave.BeginAnimation(OpacityProperty, new DoubleAnimation(0, quick));
-
-        enter.RenderTransform.AnimateScale(new DoubleAnimation(0.5, 1, slow) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.6 } });
-        enter.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Ms(animate ? 200 : 0)));
-
-        leave.Effect = enter.Effect = null;
-        if (!animate) return;
-
-        leave.AnimateBlur(0, IconBlur, quick);
-        enter.AnimateBlur(IconBlur, 0, Ms(240));
-    }
-
-    void RememberSkip(int direction)
-    {
-        _skipDirection = direction;
-        _skipAt = _clock.Elapsed.TotalSeconds;
-    }
-
-    void SwitchSource(int direction)
-    {
-        double now = _clock.Elapsed.TotalSeconds;
-        if (now - _sourceSwitchedAt < SourceSwitchCooldown || !_media.SwitchSession(direction)) return;
-        _sourceSwitchedAt = now;
-        RememberSkip(direction);
-    }
-
-    internal void SyncRim()
-    {
-        bool music = _media.HasTrack && (_cover != null || Settings.Accent != null) && (IsMediaActive || _view == View.MediaBig);
-        Color? tint = Settings.Rim && music ? AccentColor : null;
-        if (tint == _rimColor) return;
-        _rimColor = tint;
-        Body.Tint(tint, TintTime);
-    }
-
-    void SyncCover()
-    {
-        bool player = _view == View.MediaBig;
-        double to = player && !_media.IsPlaying ? PausedCoverScale : 1;
-        if (to == _coverScale.Target) return;
-        bool lively = player && to == 1;
-        _coverScale.Tune(lively ? 260 : 240, lively ? 13 : 25);
-        if (IsHidden(Shared)) _coverScale.Snap(to);
-        else _coverScale.Target = to;
-        StartShapeLoop();
-    }
-
-    internal void SyncAccent(bool animate = true)
-    {
-        Duration time = animate ? TintTime : Ms(0);
-        _accentBrush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(AccentColor, time));
-        Color[] palette = Settings.Accent is { } own
-            ? CoverPalette.Around(own)
-            : (_media.Palette.Length == 1 && _media.Palette[0] == Colors.White && !ThemeService.IsDark
-                ? [Color.FromRgb(0x1C, 0x1C, 0x1E)]
-                : _media.Palette);
-        Glow.Tint(palette, time);
-        PlayerMatrix.Tint(palette, time);
-        foreach (RadioButton tile in BackdropStrip.Children) ((BackdropPreview)tile.Content).Tint(palette);
-    }
-
-    void SyncBackdrop()
-    {
-        Backdrop backdrop = Settings.Backdrop;
-        Glow.SetVisible(backdrop == Backdrop.Glow);
-        PlayerMatrix.SetVisible(backdrop.HasFlag(Backdrop.Matrix));
-        PlayerStars.SetVisible(backdrop.HasFlag(Backdrop.Stars));
-        PlayerStars.AboveMatrix = backdrop.HasFlag(Backdrop.Matrix);
-    }
-
-    void SyncEq()
-    {
-        // В капсуле агента полосы появляются только когда есть звук; в медиа-капсулах — всегда.
-        // Захват звука не работает, пока остров скрыт (трей, полный экран, «спрятать на 5 секунд»).
-        bool visible = IsVisible && !_hiddenByFullscreen && !_sentAway;
-        bool bars = visible && IsEqVisible && (_view != View.OpenCode || _sounding);
-        _spectrum.Active = bars;
-        if (bars) _eqLoop.Start();
-        Eq.Opacity = bars ? 1 : 0;
-        OpenCodeCompactTimer.Margin = bars ? TimerMarginWithEq : TimerMargin;
-    }
-
-    void PollSound()
-    {
-        double now = _clock.Elapsed.TotalSeconds;
-        if (_audio.Peak() >= SoundPeak) _soundingUntil = now + SoundHoldSeconds;
-        bool sounding = now < _soundingUntil;
-        if (sounding == _sounding) return;
-        _sounding = sounding;
-        UpdateView();
-    }
-
-    bool AdvanceEq(double dt)
-    {
-        double now = _clock.Elapsed.TotalSeconds;
-        bool sounding = _sounding || _media.IsPlaying;
-        float[]? bands = _spectrum.Read(_bands) ? _bands : null;
-        double level = 0;
-        if (bands == null)
-        {
-            float peak = _audio.Peak();
-            level = peak < 0 ? PeakFallback : peak;
+            Kick(2.5); // play / pause splashes
+            if (_mode == Mode.Compact) MorphTo(TargetSize(Mode.Compact));
         }
 
-        bool moving = Eq.Tick(bands, level, sounding, now, dt);
-        moving |= Settings.Backdrop == Backdrop.Glow ? Glow.Tick(Eq, now, dt) : AdvanceBackdrop(bands, sounding, now, dt);
-        return IsEqVisible && (sounding || moving);
+        var key = hasTrack ? $"{m!.Artist}\n{m.Title}" : "";
+        if (key != _lyricsKey)
+        {
+            if (_lyricsKey.Length > 0 && key.Length > 0)
+            {
+                Kick(3.5); // new track
+                Character.Cheer();
+                PulseGlow(_albumColor ?? Color.FromRgb(0x30, 0xD1, 0x58));
+            }
+            _lyricsKey = key;
+            _currentLyrics = null;
+            _lyricIndex = int.MinValue;
+            ShowLyrics(false, hasTrack ? L.T("Ищу слова…") : L.T("Здесь появятся слова песни"));
+            if (_demoMedia != null) { _currentLyrics = DemoLyrics; _lyricsLoaded = key; ShowLyrics(true, ""); }
+            else if (hasTrack && _player.Radio && MediaService.IsOwn(m!.AppId)) ShowLyrics(false, L.T("Радио: слов нет"));
+            else if (hasTrack) _ = LoadLyricsAsync(m!, key);
+            if (_mode == Mode.Expanded && TabMusic.IsChecked == true) RefreshVolume();
+        }
+
+        RefreshMusicExtras();
+        UpdateProgress();
+        UpdateLyricLine();
     }
 
-    bool AdvanceBackdrop(float[]? bands, bool playing, double now, double dt)
+    private void UpdateProgress()
     {
-        _backdropLevels.Follow(bands, Eq, playing, dt);
-        Backdrop backdrop = Settings.Backdrop;
-        bool moving = backdrop.HasFlag(Backdrop.Matrix) && PlayerMatrix.Tick(_backdropLevels);
-        if (backdrop.HasFlag(Backdrop.Stars)) moving |= PlayerStars.Tick(_backdropLevels, playing, now, dt);
-        return moving;
+        var m = _lastMedia;
+        if (m == null || m.Duration <= TimeSpan.Zero)
+        {
+            if (!SeekSlider.IsDragging) SeekSlider.Value = 0;
+            ArtRecord.SetProgress(0);
+            Elapsed.Text = "0:00";
+            Remaining.Text = "-0:00";
+            return;
+        }
+        var pos = m.CurrentPosition;
+        double frac = pos.TotalSeconds / m.Duration.TotalSeconds;
+        ArtRecord.SetProgress(frac);
+        if (SeekSlider.IsDragging) return;   // the thumb is held: the times show where the song will jump to
+        SeekSlider.Value = Math.Clamp(frac, 0, 1);
+        Elapsed.Text = FormatTime(pos);
+        Remaining.Text = "-" + FormatTime(m.Duration - pos);
     }
 
-    void FitMediaViews(double w, double h)
-    {
-        if (_view == View.Media) MediaView.Width = w;
-        if (_view != View.MediaBig) return;
+    private static string FormatTime(TimeSpan t) =>
+        t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
 
-        MediaBigView.Height = Math.Max(h, PlayerHeight);
+    private void SetEqualizer(bool on)
+    {
+        if (on == _eqRunning) return;
+        _eqRunning = on;
+        foreach (var bar in EqBars.Children.OfType<Rectangle>())
+        {
+            var scale = (ScaleTransform)bar.RenderTransform;
+            if (on)
+            {
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty,
+                    Slow(new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(_rng.Next(280, 560)))
+                    {
+                        AutoReverse = true,
+                        RepeatBehavior = RepeatBehavior.Forever,
+                        EasingFunction = new SineEase(),
+                    }, 30));
+            }
+            else
+            {
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                scale.ScaleY = 0.4;
+            }
+        }
     }
 
-    void AimCoverAtWholePixels(MediaSpot rest, double restWidth)
+    private void PlayPause_Click(object sender, RoutedEventArgs e) => _ = _media.TogglePlayPause();
+    private void Next_Click(object sender, RoutedEventArgs e) => _ = _media.Next();
+    private void Prev_Click(object sender, RoutedEventArgs e) => _ = _media.Previous();
+
+    private void HomeMusic_Click(object sender, MouseButtonEventArgs e)
     {
-        double dpi = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        double left = (HostWidth - restWidth) / 2 + rest.CoverLeft;
-        _coverSnapX.Target = Math.Round(left * dpi) / dpi - left;
-        _coverSnapY.Target = Math.Round(rest.CoverTop * dpi) / dpi - rest.CoverTop;
+        if (!_justDragged) TabMusic.IsChecked = true;
     }
 
-    void PlaceCoverAndBars(Rect pill)
-    {
-        double art = Math.Max(_coverSize.Value, 1), back = art * (1 - _coverScale.Value) / 2;
-        ArtSize.ScaleX = ArtSize.ScaleY = Math.Max(art * _coverScale.Value, 1) / FullCoverSize;
-        ArtMove.X = pill.Left + _coverLeft.Value + _coverSnapX.Value + back;
-        ArtMove.Y = _coverTop.Value + _coverSnapY.Value + back;
+    // ------------------------------------------------------------------ volume
 
-        double eqW = Math.Max(_barsWidth.Value, 1), eqH = Math.Max(_barsHeight.Value, 1);
-        Eq.Width = eqW;
-        Eq.Height = eqH;
-        Eq.Open = _barsOpen.Value;
-        EqMove.X = pill.Right - _barsRight.Value - eqW;
-        EqMove.Y = _barsCenterY.Value - eqH / 2;
+    private void RefreshVolume()
+    {
+        var app = _lastMedia?.AppId ?? "";
+        var (vol, perApp) = _audio.GetVolume(app);
+        _volumeUpdating = true;
+        VolumeSlider.Value = vol;
+        _volumeUpdating = false;
+        VolumeLabel.Text = perApp && _lastMedia != null
+            ? $"{_lastMedia.SourceApp} · {Math.Round(vol * 100)}%"
+            : L.F("Общая · {0}%", Math.Round(vol * 100));
     }
 
-    void Play_Click(object sender, RoutedEventArgs e) => _media.TogglePlay();
-
-    void Prev_Click(object sender, RoutedEventArgs e)
+    private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        RememberSkip(-1);
-        PrevIcon.Play();
-        _media.Previous();
+        if (_volumeUpdating || !IsLoaded) return;
+        var app = _lastMedia?.AppId ?? "";
+        _audio.SetVolume(app, (float)e.NewValue);
+        var (_, perApp) = _audio.GetVolume(app);
+        VolumeLabel.Text = (perApp && _lastMedia != null ? _lastMedia.SourceApp : L.T("Общая")) + $" · {Math.Round(e.NewValue * 100)}%";
     }
 
-    void Next_Click(object sender, RoutedEventArgs e)
+    // ------------------------------------------------------------------ lyrics
+
+    private async Task LoadLyricsAsync(MediaSnapshot track, string key)
     {
-        RememberSkip(1);
-        NextIcon.Play();
-        _media.Next();
+        await Task.Delay(400); // duration often arrives a moment after the title
+        if (key != _lyricsKey) return;
+        var duration = _lastMedia?.Duration ?? track.Duration;
+
+        var lyrics = await _lyrics.GetAsync(track.Artist, track.Title, duration, _lastMedia?.Album ?? track.Album);
+        if (key != _lyricsKey) return;
+
+        _currentLyrics = lyrics;
+        _lyricsLoaded = key;
+        _lyricIndex = int.MinValue;
+        ShowLyrics(lyrics is { Lines.Count: > 0 }, lyrics?.Instrumental == true ? L.T("Инструментальная композиция") : L.T("Слова для этой песни не найдены"));
+        UpdateLyricLine();
     }
 
-    void Art_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private void ShowLyrics(bool show, string emptyText)
     {
-        if (_pressed && _view == View.MediaBig) SourceApp.BringToFront(_media.Source, _media.Title);
+        LyricsPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        LyricsEmpty.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        LyricsEmptyText.Text = emptyText;
+    }
+
+    /// <summary>The key of the track whose lyrics search has finished (found or not).</summary>
+    private string _lyricsLoaded = "";
+
+    /// <summary>Where the lyrics are now: the smooth clock plus the user's sync shift.</summary>
+    private TimeSpan LyricsPosition()
+    {
+        var m = _lastMedia;
+        if (m == null) return TimeSpan.Zero;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        int resyncs = _lyricsClock.Resyncs;
+        _lyricsClock.Report(_lyricsKey, m.CurrentPosition, m.IsPlaying, now);
+        if (_lyricsClock.Resyncs != resyncs && _currentLyrics?.Synced == true)
+        {
+            // why the words run late after a few songs (2.0.1): what the player said and how far the clock was off
+            var off = _lyricsClock.LastCorrection;
+            Log.Write("lyrics clock: " + (off is { } o
+                ? $"{m.AppId}: corrected by {o.TotalMilliseconds:+0;-0} ms at {m.CurrentPosition.TotalSeconds:0.0} s"
+                : $"{m.AppId}: took {m.CurrentPosition.TotalSeconds:0.0} s ({(m.IsPlaying ? "playing" : "paused")}), the report is {(DateTimeOffset.Now - m.PositionUpdatedAt).TotalSeconds:0.0} s old"));
+        }
+        return _lyricsClock.At(now) + TimeSpan.FromMilliseconds(LyricsShiftMs);
+    }
+
+    /// <summary>The user's shift plus the player's own lateness (browsers report the position late).</summary>
+    private int LyricsShiftMs => _settings.LyricsOffsetMs + PlaybackClock.SourceLeadMs(_lastMedia?.AppId ?? "");
+
+    /// <summary>Jump to a line of the lyrics (the shift is taken back out, so the line starts as it is shown).</summary>
+    private void SeekToLyric(TimeSpan lineTime)
+    {
+        var to = lineTime - TimeSpan.FromMilliseconds(LyricsShiftMs);
+        if (to < TimeSpan.Zero) to = TimeSpan.Zero;
+        if (Settings.ReadOnly || _demoMedia != null) { if (_lastMedia != null) _lastMedia = _lastMedia with { Position = to, PositionUpdatedAt = DateTimeOffset.Now }; }
+        else _ = _media.Seek(to);
+        _lyricsClock.Seeked(to, System.Diagnostics.Stopwatch.GetTimestamp());
+        UpdateLyricLine();
+        TickMusicLyrics();
+    }
+
+    private void UpdateLyricLine()
+    {
+        var lyrics = _currentLyrics;
+        var m = _lastMedia;
+        if (lyrics == null || m == null || lyrics.Lines.Count == 0) return;
+
+        var lines = lyrics.Lines;
+        var at = LyricsPosition();
+        int index;
+        if (lyrics.Synced) index = LyricsService.LineAt(lines, at + TimeSpan.FromMilliseconds(200));
+        else
+        {
+            double frac = m.Duration > TimeSpan.Zero ? at.TotalSeconds / m.Duration.TotalSeconds : 0;
+            index = Math.Clamp((int)(frac * lines.Count), 0, lines.Count - 1);
+        }
+
+        if (lyrics.Synced) Karaoke.Sync(at, m.IsPlaying);
+        if (index == _lyricIndex) return;
+        bool forward = index > _lyricIndex && _lyricIndex != int.MinValue;
+        _lyricIndex = index;
+
+        // the folded island: the new line springs in, and the island springs to its width at that very moment
+        if (lyrics.Synced && index >= 0 && lines[index].Text.Length > 0)
+        {
+            var next = index + 1 < lines.Count ? lines[index + 1].Time : lines[index].Time + TimeSpan.FromSeconds(4);
+            Karaoke.SetLine(lines[index].Text, lines[index].Time, next);
+            if (Karaoke.IsVisible && _mode == Mode.Compact && !_hidden && !_editMode)
+            {
+                CompactView.InvalidateMeasure();   // the line's new width counts now, not after the next layout pass
+                MorphTo(new Size(CompactWidth, CompactHeight));
+                _w.Stiffness = 230; _w.Damping = 19;   // livelier than usual: a little past the size and back
+                Kick(0.7);
+            }
+        }
+
+        string Line(int i) => i >= 0 && i < lines.Count ? (lines[i].Text.Length > 0 ? lines[i].Text : "♪") : "";
+
+        LyricPrev.Text = Line(index - 1);
+        LyricCur.Text = index < 0 ? "♪" : Line(index);
+        LyricNext.Text = Line(index + 1);
+        LyricNext2.Text = Line(index + 2);
+
+        if (forward)
+        {
+            var dur = TimeSpan.FromMilliseconds(260);
+            LyricCur.BeginAnimation(OpacityProperty, new DoubleAnimation(0.15, 1, dur));
+            LyricCurShift.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(10, 0, dur) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
+        }
     }
 }

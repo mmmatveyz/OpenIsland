@@ -18,24 +18,27 @@ $log = Join-Path $env:LOCALAPPDATA 'OpenIsland\logs\app.log'
 function Resolve-Dotnet {
     $local = Join-Path $root '.dotnet\dotnet.exe'
     if (Test-Path $local) {
-        & $local --version *> $null
-        if ($LASTEXITCODE -eq 0) { return $local }
-        Write-Host 'Local .NET SDK looks broken; falling back to PATH.' -ForegroundColor Yellow
+        $sdks = & $local --list-sdks 2>$null
+        if ($LASTEXITCODE -eq 0 -and ($sdks | Select-String '^10\.')) { return $local }
+        Write-Host 'Local .NET 10 SDK not found; installing into .dotnet ...' -ForegroundColor Yellow
+    } else {
+        $command = Get-Command dotnet -ErrorAction SilentlyContinue
+        if ($command) {
+            $sdks = & $command.Source --list-sdks 2>$null
+            if ($LASTEXITCODE -eq 0 -and ($sdks | Select-String '^10\.')) { return $command.Source }
+        }
+        Write-Host 'Local .NET 10 SDK not found. Installing into .dotnet ...' -ForegroundColor Yellow
     }
 
-    $command = Get-Command dotnet -ErrorAction SilentlyContinue
-    if ($command) { return $command.Source }
-
-    Write-Host 'Local .NET SDK not found. Installing into .dotnet ...' -ForegroundColor Yellow
     $installer = Join-Path $root 'dotnet-install.ps1'
     if (-not (Test-Path $installer)) {
-        throw "Missing $installer. Install .NET 8 SDK manually: https://dot.net/download"
+        throw "Missing $installer. Install .NET 10 SDK manually: https://dot.net/download"
     }
 
     # Out-Host keeps the installer log on screen instead of returning it from this function:
     # otherwise $dotnet becomes a multi-line string and the build fails after a fresh install.
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Channel 8.0 -InstallDir (Join-Path $root '.dotnet') | Out-Host
-    if (-not (Test-Path $local)) { throw 'Failed to install .NET SDK.' }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Channel 10.0 -InstallDir (Join-Path $root '.dotnet') | Out-Host
+    if (-not (Test-Path $local)) { throw 'Failed to install .NET 10 SDK.' }
     return $local
 }
 
@@ -102,7 +105,7 @@ if ($Installer) {
     }
 
     Write-Host "Building installer v$version ..." -ForegroundColor Cyan
-    & $iscc (Join-Path $root 'installer\OpenIsland.iss') "/DMyAppVersion=$version" "/DSourceExe=$portable\OpenIsland.exe"
+    & $iscc (Join-Path $root 'installer\OpenIsland.iss') "/DMyAppVersion=$version" "/DSourceDir=$portable"
     if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
     $setup = Join-Path $root "bin\installer-out\OpenIslandSetup-$version.exe"

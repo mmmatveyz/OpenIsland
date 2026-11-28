@@ -6,7 +6,7 @@
 
 [![Release](https://img.shields.io/github/v/release/mmmatveyz/OpenIsland?style=flat-square&color=7D7AFF&label=Версия)](https://github.com/mmmatveyz/OpenIsland/releases/latest)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square)](https://github.com/mmmatveyz/OpenIsland/releases/latest)
-[![Stack](https://img.shields.io/badge/.NET%208-WPF-512BD4?style=flat-square)](#%EF%B8%8F-стек-сборка-и-аргументы-запуска)
+[![Stack](https://img.shields.io/badge/.NET%2010-WPF-512BD4?style=flat-square)](#%EF%B8%8F-стек-сборка-и-аргументы-запуска)
 [![License](https://img.shields.io/badge/License-MIT-30D158?style=flat-square)](./LICENSE)
 
 **[⬇️ Скачать последний релиз](https://github.com/mmmatveyz/OpenIsland/releases/latest)** · **[🗺️ Roadmap](./docs/ROADMAP.md)** · **[🏗️ Архитектура](./docs/ARCHITECTURE.md)**
@@ -77,12 +77,12 @@
 <summary><b>🛠️ Стек, сборка из исходников и аргументы запуска</b></summary>
 
 ### Стек технологий
-- **Платформа:** C# WPF, .NET 8 (`net8.0-windows10.0.19041.0`), Windows 10 (2004+) / Windows 11.
-- **Рендеринг:** Direct3D через WPF, Windows.UI.Composition (acrylic), кастомные `DrawingVisual`-виджеты.
-- **Безопасность:** токен OpenCode шифруется через Windows DPAPI (`%LOCALAPPDATA%\OpenIsland\opencode-token.bin`). Настройки в `HKCU\Software\OpenIsland`. Логи в `%LOCALAPPDATA%\OpenIsland\logs\app.log`.
+- **Платформа:** C# WPF, .NET 10 (`net10.0-windows10.0.19041.0`, x64), Windows 10 (2004+) / Windows 11.
+- **Рендеринг:** Liquid Glass HLSL-шейдер (`GlassEffect`), `RubberStack`, `JellySlider`, `MenuMorph`, кастомные визуалы.
+- **Безопасность:** токен OpenCode шифруется через Windows DPAPI (`%LOCALAPPDATA%\OpenIsland\opencode-token.bin`). Настройки в `%APPDATA%\OpenIsland\settings.json`. Логи в `%LOCALAPPDATA%\OpenIsland\logs\app.log`.
 
 ### Команды сборки
-Если .NET 8 SDK не установлен, скрипт автоматически скачает его в локальную папку `.dotnet/`.
+Если .NET 10 SDK не установлен, скрипт автоматически скачает его в локальную папку `.dotnet/`.
 
 ```powershell
 # Сборка Release в bin\OpenIsland
@@ -91,7 +91,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1
 # Сборка и запуск
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 -Run
 
-# Прогон всех 271 юнит-тестов (xUnit)
+# Прогон всех юнит-тестов (xUnit)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
 
 # Диагностика OpenCode (--selftest)
@@ -124,10 +124,9 @@ OpenIsland/
 └── Запуск_OpenIsland.bat       # Запуск в один клик
 ```
 
-- **Шрифты и иконки:** Inter ([OFL](https://github.com/rsms/inter)) и Phosphor Fill ([MIT](https://github.com/phosphor-icons/web)).
-- **3D-модели наушников:** Sketchfab ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+- **Основа UI и Liquid Glass (v2.0):** [Fuwni/dynamic-island-windows (Atoll)](https://github.com/Fuwni/dynamic-island-windows) (лицензия MIT) — резиновая и желейная физика, шейдер стекла и макеты карточек.
 - **Звук завершения:** `staplebops-01.mp3` из [sst/opencode](https://github.com/sst/opencode) (MIT).
-- **Основа UI-ядра:** вдохновлено и выросло из апстрима `mihailkotovski/DynamicIsland`.
+- **Ранний апстрим ядра:** `mihailkotovski/DynamicIsland`.
 - **Безопасность:** об уязвимостях сообщайте согласно [SECURITY.md](./SECURITY.md).
 
 </details>

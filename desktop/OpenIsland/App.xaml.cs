@@ -1,123 +1,118 @@
-using System.IO;
 using System.Windows;
+using DynamicIsland.Services;
 
-namespace OpenIsland;
+namespace DynamicIsland;
 
 public partial class App : Application
 {
-    const string InstanceName = "OpenIsland.SingleInstance";
-    static readonly string LogDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenIsland", "logs");
-    static readonly string DebugLog = Path.Combine(LogDirectory, "app.log");
-    static readonly object LogGate = new();
-    static readonly TimeSpan PredecessorExitTimeout = TimeSpan.FromSeconds(10);
-
-    Mutex? _mutex;
+    private Mutex? _mutex;
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        LogDebug($"App.OnStartup called. Args: {string.Join(" ", e.Args)}");
-
-        if (e.Args.Contains("--selftest"))
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            base.OnStartup(e);
-            _ = RunSelfTestAsync();
-            return;
-        }
-
-        _mutex = new Mutex(true, InstanceName, out bool isOnlyInstance);
-        LogDebug($"Mutex acquired? {isOnlyInstance}");
-        if (!isOnlyInstance && e.Args.Contains(Updater.RestartedFlag)) isOnlyInstance = WaitForPredecessor(_mutex);
-        if (!isOnlyInstance)
-        {
-            LogDebug("Exiting because isOnlyInstance is false (already running instance).");
-            Shutdown();
-            return;
-        }
-        Updater.CleanUp();
-
         base.OnStartup(e);
+        WatchCrashes();
 
-        Exit += (_, exitArgs) =>
+        if (e.Args.Contains("--uninstall"))
         {
-            LogDebug($"App.Exit fired. ExitCode: {exitArgs.ApplicationExitCode}");
-        };
-
-        DispatcherUnhandledException += (_, args) =>
-        {
-            LogDebug($"DispatcherUnhandledException: {args.Exception}");
-            Log(args.Exception);
-            args.Handled = true;
-        };
-
-        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-        {
-            LogDebug($"AppDomain.UnhandledException: {args.ExceptionObject}");
-            if (args.ExceptionObject is Exception ex) Log(ex);
-        };
-
-        TaskScheduler.UnobservedTaskException += (_, args) =>
-        {
-            LogDebug($"UnobservedTaskException: {args.Exception}");
-            args.SetObserved();
-        };
-
-        try
-        {
-            LogDebug("Instantiating MainWindow...");
-            var win = new MainWindow();
-            win.Closed += (_, _) => LogDebug("MainWindow was Closed!");
-            LogDebug("Showing MainWindow...");
-            win.Show();
-            LogDebug("MainWindow.Show() completed.");
-        }
-        catch (Exception ex)
-        {
-            LogDebug($"Exception during MainWindow creation/show: {ex}");
-            Log(ex);
+            // the setup's uninstaller: remove Claude Code hooks and autostart, nothing else on screen
+            Uninstaller.RemoveRegistrations();
             Shutdown();
+            return;
         }
-    }
 
-    public static void LogDebug(string message)
-    {
-        try
+        int fh = Array.IndexOf(e.Args, "--fps-helper");
+        if (fh >= 0)
         {
-            lock (LogGate)
-            {
-                Directory.CreateDirectory(LogDirectory);
-                FileInfo log = new(DebugLog);
-                if (log.Exists && log.Length > 1_000_000)
-                {
-                    File.Move(DebugLog, DebugLog + ".old", overwrite: true);
-                }
-                File.AppendAllText(DebugLog, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}\r\n");
-            }
+            // the elevated FPS helper: no window, no single-instance lock, ends with Atoll
+            int.TryParse(e.Args.ElementAtOrDefault(fh + 1), out int parent);
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            new Thread(() => { FpsMeter.RunHelper(parent); Dispatcher.Invoke(Shutdown); }) { IsBackground = true }.Start();
+            return;
         }
-        catch { }
-    }
 
-    public static void Log(Exception ex)
-    {
-        try
+        _mutex = new Mutex(true, "OpenIsland.SingleInstance", out bool created);
+        if (!created && e.Args.Contains("--restart"))
         {
-            // Единый ротируемый журнал: не дублируем в %TEMP%, чтобы файл не рос без ограничений.
-            LogDebug($"LOG ERROR: {ex}");
+            // relaunched after a language change: wait for the old instance to let go
+            try { created = _mutex.WaitOne(TimeSpan.FromSeconds(8)); }
+            catch (AbandonedMutexException) { created = true; }
         }
-        catch { }
+        if (!created)
+        {
+            Shutdown();
+            return;
+        }
+
+        // test and picture runs are killed at will: they neither leave nor read the start markers
+        if (!TestRun)
+            StartupGuard.Begin();
+        else
+            MagCapture.UseGuard = false;
+
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance); // rasdial output
+        var settings = Settings.Current;
+        if (e.Args.Contains("--safe")) settings.EnterSafeMode();
+        // "--lang de" previews another language without touching the saved setting
+        int langArg = Array.IndexOf(e.Args, "--lang");
+        Loc.Init(langArg >= 0 && langArg + 1 < e.Args.Length ? e.Args[langArg + 1] : settings.Language);
+        Theme.Apply(settings.DarkTheme, settings.IslandColor, settings.GlassOpacity, settings.AccentColor);
+
+        var window = new MainWindow(e.Args);
+        MainWindow = window;
+        window.Closed += (_, _) => Shutdown();
+        window.Show();
     }
 
-    static bool WaitForPredecessor(Mutex mutex)
+    /// <summary>A test, picture or demo run (--run, --cover, --snapshot…): it must not touch the user's state.</summary>
+    public static bool TestRun => DynamicIsland.MainWindow.IsToolRun || Environment.GetCommandLineArgs().Contains("--run");
+
+    private static readonly Dictionary<string, int> Crashes = [];
+
+    /// <summary>
+    /// An error nobody caught goes to the log with where it happened. One in a UI handler is survived: a single
+    /// broken feature must not close the whole island (1.8.0 closed at once, leaving nothing to report). The
+    /// same error from a timer would repeat every tick: it is logged the first 3 times, then every 100th.
+    /// </summary>
+    private static void WatchCrashes()
     {
-        try { return mutex.WaitOne(PredecessorExitTimeout); }
-        catch (AbandonedMutexException) { return true; }
+        Current.DispatcherUnhandledException += (_, e) =>
+        {
+            Crash("ui", e.Exception);
+            e.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Crash(e.IsTerminating ? "fatal" : "background", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Crash("task", e.Exception);
+            e.SetObserved();
+        };
     }
 
-    static async Task RunSelfTestAsync()
+    /// <summary>Logs an error caught at a boundary (a timer, a frame handler) with the same limit.</summary>
+    public static void Crash(string where, Exception? e)
     {
-        int code = await OpenCodeSelfTest.RunAsync();
-        LogDebug($"SELFTEST: finished with code {code}.");
-        Current.Shutdown(code);
+        if (e == null) return;
+        var key = e.GetType().FullName + " " + e.TargetSite;
+        int n;
+        lock (Crashes) Crashes[key] = n = Crashes.GetValueOrDefault(key) + 1;
+        if (n > 3 && n % 100 != 0) return;
+        var text = e.ToString();
+        if (text.Length > 3000) text = text[..3000] + "…";
+        Log.Write($"unhandled ({where}, #{n}): {text}");
+    }
+
+    /// <summary>Give up the "only one island" lock early, so a relaunched copy can start while this one closes.</summary>
+    public void ReleaseSingleInstance()
+    {
+        try { _mutex?.ReleaseMutex(); } catch { /* not held any more */ }
+        _mutex?.Dispose();
+        _mutex = null;
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (MainWindow is DynamicIsland.MainWindow) Settings.Current.Flush();   // a slider's last move is not lost
+        _mutex?.Dispose();
+        base.OnExit(e);
     }
 }
