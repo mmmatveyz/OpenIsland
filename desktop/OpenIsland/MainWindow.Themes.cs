@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -43,7 +44,7 @@ public partial class MainWindow
         new("sky", "Небо", false, "#2B5C8A", "#3B82F6", "ocean"),
     ];
 
-    private const string ThemeStoreUrl = "https://raw.githubusercontent.com/Fuwni/dynamic-island-windows/main/themes/themes.json";
+    private const string ThemeStoreUrl = "https://raw.githubusercontent.com/mmmatveyz/OpenIsland/master/desktop/OpenIsland/themes/themes.json";
     private static string PhotoPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DynamicIsland", "island-photo.jpg");
 
     // ---------------------------------------------------------------- gallery
@@ -87,7 +88,7 @@ public partial class MainWindow
             BorderThickness = new Thickness(2), BorderBrush = current ? new SolidColorBrush(accent) : new SolidColorBrush(Color.FromArgb(0x30, 0x80, 0x80, 0x80)),
             Cursor = System.Windows.Input.Cursors.Hand, ToolTip = name,
         };
-        var stack = new StackPanel { Margin = new Thickness(0, 0, 8, 10) };
+        var stack = new StackPanel { Margin = new Thickness(0, 0, 8, 10), Cursor = System.Windows.Input.Cursors.Hand };
         stack.Children.Add(card);
         var label = new TextBlock { Text = name, FontSize = 11.5, Margin = new Thickness(2, 5, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 96 };
         stack.Children.Add(label);
@@ -136,7 +137,19 @@ public partial class MainWindow
         ThemeStoreStatus.Text = L.T("Загружаю…");
         try
         {
-            using var doc = JsonDocument.Parse(await ThemeHttp.GetStringAsync(ThemeStoreUrl));
+            string json;
+            try
+            {
+                json = await ThemeHttp.GetStringAsync(ThemeStoreUrl);
+            }
+            catch
+            {
+                using var embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream("DynamicIsland.themes.json")
+                    ?? throw new InvalidOperationException("Embedded theme store not found");
+                using var reader = new StreamReader(embedded);
+                json = await reader.ReadToEndAsync();
+            }
+            using var doc = JsonDocument.Parse(json);
             ThemeStore.Children.Clear();
             int n = 0;
             foreach (var el in doc.RootElement.EnumerateArray())
@@ -154,7 +167,7 @@ public partial class MainWindow
                 ThemeStore.Children.Add(card);
                 n++;
             }
-            ThemeStoreStatus.Text = n > 0 ? L.F("Тем в галерее: {0}. Хотите свою? Пришлите её в Telegram-канал.", n) : L.T("Галерея пока пуста");
+            ThemeStoreStatus.Text = n > 0 ? L.F("Тем в галерее: {0}.", n) : L.T("Галерея пока пуста");
         }
         catch
         {

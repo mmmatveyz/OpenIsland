@@ -66,7 +66,7 @@ public partial class MainWindow
         var win = new Window
         {
             WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false, Topmost = true,
-            ResizeMode = ResizeMode.NoResize, SizeToContent = SizeToContent.Height, Width = width + 48, Content = panel, Title = "Atoll",
+            ResizeMode = ResizeMode.NoResize, SizeToContent = SizeToContent.Height, Width = width + 48, Content = panel, Title = "OpenIsland",
             FontFamily = FontFamily, WindowStartupLocation = WindowStartupLocation.Manual,
         };
         win.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "Fg");
@@ -128,6 +128,8 @@ public partial class MainWindow
 
         void Render()
         {
+            if (win.Content is Border b)
+                b.Background = new SolidColorBrush(_settings.DarkTheme ? Color.FromRgb(0x14, 0x14, 0x17) : Color.FromRgb(0xF4, 0xF4, 0xF7));
             body.Children.Clear();
             buttons.Children.Clear();
             dots.Children.Clear();
@@ -147,7 +149,12 @@ public partial class MainWindow
                     var t = Array.Find(BuiltInThemes, x => x.Id == id);
                     if (t == null) continue;
                     var card = ThemeCard(t, L.T(t.Name));
-                    card.PreviewMouseLeftButtonUp += (_, _) => Dispatcher.BeginInvoke(Render, System.Windows.Threading.DispatcherPriority.Background);   // mark the chosen one
+                    card.PreviewMouseLeftButtonDown += (_, e) =>
+                    {
+                        e.Handled = true;
+                        ApplyThemePreset(t);
+                        Render();
+                    };
                     cards.Children.Add(card);
                 }
                 body.Children.Add(cards);
@@ -175,7 +182,7 @@ public partial class MainWindow
 
             buttons.Children.Add(dots);
             if (step > 0) buttons.Children.Add(CardButton(L.T("Назад"), "GhostPill", () => { step--; Render(); }));
-            if (step == 2) buttons.Children.Add(CardButton(L.T("Telegram-канал"), "GhostPill", () => SafeShell.OpenUrl(TelegramUrl)));
+            if (step == 2) buttons.Children.Add(CardButton(L.T("GitHub"), "GhostPill", () => SafeShell.OpenUrl(RepoUrl)));
             buttons.Children.Add(step < 2
                 ? CardButton(L.T("Далее"), "AccentPill", () => { step++; Render(); })
                 : CardButton(L.T("Готово"), "AccentPill", () => { RefreshSettingsPage(); win.Close(); }));
@@ -250,8 +257,8 @@ public partial class MainWindow
             list.Children.Add(row);
         }
         body.Children.Add(new ScrollViewer { Content = list, MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        buttons.Children.Add(CardButton(L.T("Telegram-канал"), "GhostPill", () => SafeShell.OpenUrl(TelegramUrl)));
-        if (!AppPackage.IsPackaged) buttons.Children.Add(CardButton(L.T("Все версии"), "GhostPill", () => SafeShell.OpenUrl("https://github.com/Fuwni/dynamic-island-windows/releases")));
+        buttons.Children.Add(CardButton(L.T("GitHub"), "GhostPill", () => SafeShell.OpenUrl(RepoUrl)));
+        if (!AppPackage.IsPackaged) buttons.Children.Add(CardButton(L.T("Все версии"), "GhostPill", () => SafeShell.OpenUrl(ReleasesUrl)));
         buttons.Children.Add(CardButton(L.T("Понятно"), "AccentPill", win.Close));
         win.Show();
     }

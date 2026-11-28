@@ -386,7 +386,7 @@ public sealed class MediaService
     {
         if (string.IsNullOrEmpty(aumid)) return "";
         if (aumid.StartsWith("msedgewebview2", StringComparison.OrdinalIgnoreCase) && WebPlayerName.Length > 0) return WebPlayerName;
-        if (IsOwn(aumid)) return "Atoll";
+        if (IsOwn(aumid)) return "OpenIsland";
         // the Yandex Music app ("ru.yandex.desktop.music") and its old Store version ("A025C540.Yandex.Music_…!App")
         if (aumid.Contains("yandex", StringComparison.OrdinalIgnoreCase) && aumid.Contains("music", StringComparison.OrdinalIgnoreCase))
             return L.T("Яндекс Музыка");

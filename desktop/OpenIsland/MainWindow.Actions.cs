@@ -278,12 +278,7 @@ public partial class MainWindow
         var cmd = _settings.Command.Trim();
         if (cmd.Length == 0)
         {
-            OpenTab(TabSettings);
-            Dispatcher.BeginInvoke(() =>
-            {
-                CommandBox.Focus();
-                CommandBox.BringIntoView();
-            }, System.Windows.Threading.DispatcherPriority.Loaded);
+            OpenCommandBar();
             return;
         }
         try

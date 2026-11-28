@@ -64,6 +64,7 @@
     <Resource Include="Assets\OpenIsland.ico" />
     <Resource Include="Assets\staplebops-01.mp3" />
     <EmbeddedResource Include="Assets\lang\*.json" />
+    <EmbeddedResource Include="themes\themes.json" LogicalName="DynamicIsland.themes.json" />
     <EmbeddedResource Include="CHANGELOG.md" LogicalName="DynamicIsland.CHANGELOG.md" />
   </ItemGroup>
 
