@@ -10,7 +10,7 @@ using global::Windows.Storage.Streams;
 
 namespace DynamicIsland.Services;
 
-/// <summary>What Atoll itself can play: the services' own sites, internet radio and the user's files.</summary>
+/// <summary>What OpenIsland itself can play: the services' own sites, internet radio and the user's files.</summary>
 public static class MusicPlayers
 {
     /// <summary>A source in the Music tab; a site has an address and a search address ({0} = the escaped query) and the page of the user's playlists.</summary>
@@ -32,7 +32,7 @@ public static class MusicPlayers
         new("files", "Свои файлы"),
     ];
 
-    /// <summary>Pop-ups that stay in Atoll: the services and their sign-in pages.</summary>
+    /// <summary>Pop-ups that stay in OpenIsland: the services and their sign-in pages.</summary>
     public static readonly string[] Hosts =
     [
         "youtube.com", "spotify.com", "soundcloud.com", "deezer.com", "music.apple.com",
@@ -133,7 +133,7 @@ public static class RadioDirectory
 /// Windows' own player for radio and files. It reports to Windows media controls like any other player, so the
 /// island's buttons, cover and lyrics work through <see cref="MediaService"/> with nothing special.
 /// </summary>
-public sealed class AtollPlayer
+public sealed class IslandPlayer
 {
     private MediaPlayer? _player;
     private MediaPlaybackList? _list;

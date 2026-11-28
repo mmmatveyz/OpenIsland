@@ -4,8 +4,8 @@ using System.Windows.Media;
 namespace DynamicIsland.Views;
 
 /// <summary>
-/// The Atoll mark, drawn in code so it stays sharp at every size: a graphite rounded tile with a
-/// white ring-shaped pill (the atoll) and one warm dot in its lagoon — the island's live activity.
+/// The OpenIsland mark, drawn in code so it stays sharp at every size: a graphite rounded tile with a
+/// white ring-shaped pill (the island ring) and one warm dot in its lagoon — the island's live activity.
 /// </summary>
 public static class BrandArt
 {
@@ -59,7 +59,7 @@ public static class BrandArt
         }
         dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF)), Math.Max(0.6, s * 0.008)), shape);
 
-        // the atoll: a white ring shaped like the island
+        // the island ring: a white ring shaped like the island
         double stroke = s * (tiny ? 0.095 : 0.056);
         double w = s * (tiny ? 0.70 : 0.60) * (1 + 0.22 * expand);
         double h = s * (tiny ? 0.36 : 0.26) * (1 + 0.12 * expand);

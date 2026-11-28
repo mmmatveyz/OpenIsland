@@ -123,7 +123,7 @@ public sealed class EqualizerApo
 
     /// <summary>
     /// No rights to the APO folder (it usually is in Program Files): one elevated step, after the user agrees in
-    /// the panel. Atoll itself is started as administrator for that one step (--eq-access): it adds the Include
+    /// the panel. OpenIsland itself is started as administrator for that one step (--eq-access): it adds the Include
     /// line (with a backup) and lets this user change only WidgetEQ.txt. No PowerShell (antivirus programs flagged
     /// a hidden one run as administrator); the app itself keeps running without those rights.
     /// </summary>

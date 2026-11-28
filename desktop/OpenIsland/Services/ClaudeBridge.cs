@@ -129,7 +129,7 @@ public sealed class ClaudeBridge
             var agent = ctx.Request.QueryString["src"] == "codex" ? "Codex" : "Claude Code";
 
             // "Check" in Settings ran the installed hook: it got here, nothing to show
-            if ((json["openisland_check"] ?? json["atoll_check"]) is JsonValue check && check.TryGetValue<string>(out var nonce)) { CheckArrived?.Invoke(nonce); goto answer; }
+            if (json["openisland_check"] is JsonValue check && check.TryGetValue<string>(out var nonce)) { CheckArrived?.Invoke(nonce); goto answer; }
             EventArrived?.Invoke(agent);
 
             switch (ctx.Request.Url?.AbsolutePath)

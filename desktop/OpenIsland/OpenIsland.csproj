@@ -21,7 +21,7 @@
     <Company>OpenIsland</Company>
     <AssemblyTitle>OpenIsland — островок с пультом AI-агента</AssemblyTitle>
     <Description>Плавающий островок для Windows с дизайном Liquid Glass и пультом AI-агента OpenCode</Description>
-    <Copyright>© 2026 OpenIsland (based on Atoll, MIT)</Copyright>
+    <Copyright>© 2026 OpenIsland</Copyright>
     <SatelliteResourceLanguages>ru;en</SatelliteResourceLanguages>
 
     <!-- ScreenRecorderLib is native x64; keep the output path without a platform folder. -->

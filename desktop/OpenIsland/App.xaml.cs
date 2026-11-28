@@ -23,7 +23,7 @@ public partial class App : Application
         int fh = Array.IndexOf(e.Args, "--fps-helper");
         if (fh >= 0)
         {
-            // the elevated FPS helper: no window, no single-instance lock, ends with Atoll
+            // the elevated FPS helper: no window, no single-instance lock, ends with OpenIsland
             int.TryParse(e.Args.ElementAtOrDefault(fh + 1), out int parent);
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             new Thread(() => { FpsMeter.RunHelper(parent); Dispatcher.Invoke(Shutdown); }) { IsBackground = true }.Start();

@@ -30,7 +30,7 @@ public static class MagCapture
 
     // ---- crash guard ----
     // Inside Windows the Magnification API can take the whole process down — no exception, on any thread — and
-    // on some PCs it did so on the first grabs: Atoll 1.8.0 then never stayed open with light graphics off. A
+    // on some PCs it did so on the first grabs: v1.8.0 then never stayed open with light graphics off. A
     // marker is written before the first grab and removed after a few good ones or on a normal exit. Still there
     // at the next start means the last run died in here: the magnifier stays off (solid glass while the island
     // is visible to capture) until the user asks to try again on the Check page.

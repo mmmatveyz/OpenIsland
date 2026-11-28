@@ -7,12 +7,11 @@ namespace DynamicIsland;
 
 /// <summary>
 /// Your own theme: island colour, accent, scene; saved next to the built-in ones. A theme travels as one
-/// line of text ("atoll-theme:…"): copy it to share, paste one to add it. Only a name and colours are read.
+/// line of text ("openisland-theme:…"): copy it to share, paste one to add it. Only a name and colours are read.
 /// </summary>
 public partial class MainWindow
 {
     private const string ThemeCodePrefix = "openisland-theme:1:";
-    private const string LegacyThemeCodePrefix = "atoll-theme:1:";
     private static readonly string[] AccentChoices = ["#30D158", "#0A84FF", "#BF5AF2", "#FF375F", "#FF9F0A", "#FFD60A", "#64D2FF", "#B9A4FF"];
 
     private TextBox? _themeName, _themeIsland, _themeAccent, _themeCode;
@@ -140,11 +139,8 @@ public partial class MainWindow
     private static CustomTheme? ParseThemeCode(string code)
     {
         code = code.Trim();
-        var prefix = code.StartsWith(ThemeCodePrefix, StringComparison.OrdinalIgnoreCase) ? ThemeCodePrefix
-                   : code.StartsWith(LegacyThemeCodePrefix, StringComparison.OrdinalIgnoreCase) ? LegacyThemeCodePrefix
-                   : null;
-        if (prefix == null || code.Length > 400) return null;
-        var p = code[prefix.Length..].Split('|');
+        if (!code.StartsWith(ThemeCodePrefix, StringComparison.OrdinalIgnoreCase) || code.Length > 400) return null;
+        var p = code[ThemeCodePrefix.Length..].Split('|');
         if (p.Length != 6) return null;
         string name;
         try { name = Uri.UnescapeDataString(p[0]).Trim(); } catch { return null; }
