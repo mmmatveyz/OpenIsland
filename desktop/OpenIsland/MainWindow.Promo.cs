@@ -220,7 +220,7 @@ public partial class MainWindow
         return (new Point(c.X, c.Y + 8 / z), z);
     }
 
-    private void Click() => _rippleSince = _promoClock.Elapsed.TotalSeconds;
+    private void Click(double? atTime = null) => _rippleSince = atTime ?? _promoClock.Elapsed.TotalSeconds;
 
     private void PromoFrame(object? sender, EventArgs e)
     {
@@ -228,7 +228,12 @@ public partial class MainWindow
         double t = _promoClock.Elapsed.TotalSeconds;
         double dt = Math.Clamp(t - _lastFrameT, 0, 0.1);
         _lastFrameT = t;
+        StepPromoCamera(dt, t);
+    }
 
+    private void StepPromoCamera(double dt, double t)
+    {
+        if (_stageRoot == null) return;
         var (tc, tz) = _camTarget();
         double k = Math.Min(1, dt * 4.5);
         _camC = new Point(_camC.X + (tc.X - _camC.X) * k, _camC.Y + (tc.Y - _camC.Y) * k);
@@ -252,8 +257,8 @@ public partial class MainWindow
         Canvas.SetLeft(_cursorPath, cf.X);
         Canvas.SetTop(_cursorPath, cf.Y);
         double rs = t - _rippleSince;
-        _promoRipple!.Opacity = rs < 0.45 ? 0.9 * (1 - rs / 0.45) : 0;
-        double rr = 14 + rs * 110;
+        _promoRipple!.Opacity = rs is >= 0 and < 0.45 ? 0.9 * (1 - rs / 0.45) : 0;
+        double rr = 14 + Math.Max(0, rs) * 110;
         _promoRipple.Width = _promoRipple.Height = rr * 2;
         Canvas.SetLeft(_promoRipple, cf.X - rr);
         Canvas.SetTop(_promoRipple, cf.Y - rr);
@@ -548,8 +553,9 @@ public partial class MainWindow
         UpdateMediaUi();
         SetMode(Mode.Compact);
 
-        var root = new Grid { Width = W, Height = H, ClipToBounds = true };
-        root.Children.Add(new Rectangle
+        // Pre-render all static gradients, glows, badge, and stage backdrop once into a frozen bitmap
+        var staticRoot = new Grid { Width = W, Height = H, ClipToBounds = true };
+        staticRoot.Children.Add(new Rectangle
         {
             Fill = new LinearGradientBrush(Color.FromRgb(0x09, 0x0B, 0x12), Color.FromRgb(0x13, 0x10, 0x22), 90),
         });
@@ -561,14 +567,13 @@ public partial class MainWindow
                 Margin = new Thickness(x - r, y - r, 0, 0),
                 Fill = new RadialGradientBrush(Color.FromArgb(0x5A, c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B)),
             };
-            root.Children.Add(e);
+            staticRoot.Children.Add(e);
         }
         Glow(Color.FromRgb(0x7D, 0x7A, 0xFF), 640, 120, 480);
         Glow(Color.FromRgb(0x30, 0xD1, 0x58), 220, 560, 360);
         Glow(Color.FromRgb(0xFF, 0x7A, 0x45), 1080, 520, 380);
 
-        // top header pill
-        var badge = new Border
+        staticRoot.Children.Add(new Border
         {
             CornerRadius = new CornerRadius(999), Background = new SolidColorBrush(Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF)),
             BorderBrush = new SolidColorBrush(Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1),
@@ -579,16 +584,18 @@ public partial class MainWindow
                 Text = "OPENISLAND v2.0  ·  LIQUID GLASS + OPENCODE AI", FontSize = 11.5, FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Color.FromRgb(0xC9, 0xBE, 0xFF)),
             },
-        };
-        root.Children.Add(badge);
+        });
 
-        // rounded 1100x500 stage canvas
-        var stage = new Grid { Width = VW, Height = VH, Clip = new RectangleGeometry(new Rect(0, 0, VW, VH), 34, 34) };
-        stage.Children.Add(new Rectangle
+        var staticStage = new Grid
+        {
+            Width = VW, Height = VH, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(VX, VY, 0, 0), Clip = new RectangleGeometry(new Rect(0, 0, VW, VH), 34, 34),
+        };
+        staticStage.Children.Add(new Rectangle
         {
             Fill = new LinearGradientBrush(Color.FromRgb(0x16, 0x1D, 0x42), Color.FromRgb(0x2D, 0x15, 0x3D), 32),
         });
-        void StageBlob(Color c, double x, double y, double r) => stage.Children.Add(new Ellipse
+        void StageBlob(Color c, double x, double y, double r) => staticStage.Children.Add(new Ellipse
         {
             Width = r * 2, Height = r * 2, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(x - r, y - r, 0, 0),
@@ -597,7 +604,29 @@ public partial class MainWindow
         StageBlob(Color.FromRgb(0x5E, 0x5C, 0xE6), 240, 220, 360);
         StageBlob(Color.FromRgb(0xFF, 0x6B, 0x9A), 920, 320, 340);
         StageBlob(Color.FromRgb(0x38, 0xBD, 0xF8), 580, 460, 320);
+        staticStage.Children.Add(new Rectangle
+        {
+            Width = VW, Height = VH, RadiusX = 34, RadiusY = 34,
+            Stroke = new SolidColorBrush(Color.FromArgb(0x45, 0xFF, 0xFF, 0xFF)), StrokeThickness = 1.5,
+        });
+        staticRoot.Children.Add(staticStage);
 
+        staticRoot.Measure(new Size(W, H));
+        staticRoot.Arrange(new Rect(0, 0, W, H));
+        staticRoot.UpdateLayout();
+        var bgCache = new RenderTargetBitmap((int)W, (int)H, 96, 96, PixelFormats.Pbgra32);
+        bgCache.Render(staticRoot);
+        bgCache.Freeze();
+
+        var root = new Grid { Width = W, Height = H, ClipToBounds = true };
+        root.Children.Add(new Image { Source = bgCache, Width = W, Height = H, Stretch = Stretch.None });
+
+        // Dynamic-only rounded 1100x500 stage canvas
+        var stage = new Grid
+        {
+            Width = VW, Height = VH, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(VX, VY, 0, 0), Clip = new RectangleGeometry(new Rect(0, 0, VW, VH), 34, 34),
+        };
         _promoBrush = new VisualBrush(Root)
         {
             Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top,
@@ -612,20 +641,11 @@ public partial class MainWindow
             Data = Geometry.Parse("M0,0 L0,17 L4.5,13 L7.5,20 L10,19 L7,12.5 L13,12.5 Z"),
             Fill = Brushes.White, Stroke = Brushes.Black, StrokeThickness = 1.1, StrokeLineJoin = PenLineJoin.Round,
             RenderTransform = new ScaleTransform(2.1, 2.1), Opacity = 0,
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 2, Opacity = 0.5 },
         };
         overlay.Children.Add(_cursorPath);
         stage.Children.Add(overlay);
         _stageRoot = stage;
-
-        var stageHolder = new Grid { Width = VW, Height = VH, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(VX, VY, 0, 0) };
-        stageHolder.Children.Add(stage);
-        stageHolder.Children.Add(new Rectangle
-        {
-            Width = VW, Height = VH, RadiusX = 34, RadiusY = 34,
-            Stroke = new SolidColorBrush(Color.FromArgb(0x45, 0xFF, 0xFF, 0xFF)), StrokeThickness = 1.5, IsHitTestVisible = false,
-        });
-        root.Children.Add(stageHolder);
+        root.Children.Add(stage);
 
         var capTitle = new TextBlock
         {
@@ -646,106 +666,136 @@ public partial class MainWindow
         capPanel.Children.Add(capSub);
         root.Children.Add(capPanel);
 
-        void SetCaption(string t, string s) { capTitle.Text = t; capSub.Text = s; }
+        double capOpacity = 1.0;
+        void SetCaption(string t, string s)
+        {
+            capTitle.Text = t;
+            capSub.Text = s;
+            capOpacity = 0.2;
+            capPanel.Opacity = capOpacity;
+        }
 
         var area = SystemParameters.WorkArea;
         var stageWin = new Window
         {
             WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false,
             Topmost = true, Width = W, Height = H,
-            Left = area.Left + (area.Width - W) / 2, Top = area.Top + (area.Height - H) / 2,
+            Left = Math.Max(0, area.Left + (area.Width - W) / 2),
+            Top = Math.Max(0, area.Top + (area.Height - H) / 2),
             Content = root, Background = Brushes.Black, Title = "OpenIsland v2.0 Live Demo",
         };
         stageWin.Show();
-        System.Windows.Media.CompositionTarget.Rendering += PromoFrame;
+
+        _deterministicDemo = true;
         _camTarget = FollowWidescreen;
         (_camC, _camZ) = FollowWidescreen();
-        await Task.Delay(900);
+        for (int w = 0; w < 4; w++)
+        {
+            StepIslandFrame(1.0 / 60.0);
+            StepPromoCamera(1.0 / 60.0, 0);
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
+        }
 
         var rawPath = System.IO.Path.Combine(folder, "raw-live.bgra");
         if (File.Exists(rawPath)) File.Delete(rawPath);
 
         const int stride = (int)W * 4;
-        var buf = new byte[stride * (int)H];
-        var rtb = new RenderTargetBitmap((int)W, (int)H, 96, 96, PixelFormats.Pbgra32);
+        int frameBytes = stride * (int)H;
+        var pool = new System.Collections.Concurrent.ConcurrentBag<byte[]>();
+        for (int p = 0; p < 12; p++) pool.Add(new byte[frameBytes]);
+        using var queue = new System.Collections.Concurrent.BlockingCollection<(byte[] Buf, int Repeat)>(boundedCapacity: 12);
         using var fs = new FileStream(rawPath, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20);
-        var capClock = System.Diagnostics.Stopwatch.StartNew();
-        bool capturing = true;
-        int capturedFrames = 0;
-
-        void CaptureFrame(object? s, EventArgs e)
+        int writtenFrames = 0;
+        var writerTask = Task.Run(() =>
         {
-            if (!capturing) return;
-            double now = capClock.Elapsed.TotalSeconds;
-            int targetFrames = (int)Math.Floor(now * 60.0) + 1;
-            if (capturedFrames >= targetFrames) return;
-            root.Measure(new Size(W, H));
-            root.Arrange(new Rect(0, 0, W, H));
-            root.UpdateLayout();
-            rtb.Clear();
-            rtb.Render(root);
-            rtb.CopyPixels(buf, stride, 0);
-            while (capturedFrames < targetFrames && capturedFrames < 60 * 22)
+            foreach (var (buf, repeat) in queue.GetConsumingEnumerable())
             {
-                fs.Write(buf, 0, buf.Length);
-                capturedFrames++;
+                for (int r = 0; r < repeat; r++)
+                {
+                    fs.Write(buf, 0, buf.Length);
+                    writtenFrames++;
+                }
+                pool.Add(buf);
+            }
+        });
+
+        var rtb = new RenderTargetBitmap((int)W, (int)H, 96, 96, PixelFormats.Pbgra32);
+        double simTime = 0;
+        int uniqueFrames = 0;
+
+        async Task RenderSecondsAsync(double seconds)
+        {
+            int n = Math.Max(1, (int)Math.Round(seconds * 60.0));
+            for (int f = 0; f < n; f++)
+            {
+                const double dt = 1.0 / 60.0;
+                simTime += dt;
+                StepIslandFrame(dt);
+                StepPromoCamera(dt, simTime);
+                Character.Tick(dt);
+                if (MusicPage.IsVisible) UpdateMusicWave(dt);
+                if (capOpacity < 1.0)
+                {
+                    capOpacity = Math.Min(1.0, capOpacity + dt / 0.22);
+                    capPanel.Opacity = capOpacity;
+                }
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
+                rtb.Render(root);
+                byte[] buf;
+                while (!pool.TryTake(out buf!)) await Task.Delay(1);
+                rtb.CopyPixels(buf, stride, 0);
+                queue.Add((buf, 1));
+                uniqueFrames++;
             }
         }
 
-        _promoClock.Restart();
-        capClock.Restart();
-        System.Windows.Media.CompositionTarget.Rendering += CaptureFrame;
-        Task WWait(double s) => Task.Delay(TimeSpan.FromSeconds(s));
-
-        // Scene 1: Compact pill + cursor reach + click
+        // Scene 1: Compact pill + cursor reach + click (2.3s)
         SetCaption("OpenIsland v2.0 · Liquid Glass", "Нативный островок для Windows 10/11 на .NET 10 с пружинной физикой");
         _cur = Center(Island, 0.75, 1) + new Vector(100, 180);
         _curTarget = _cur;
         _cursorOn = true;
-        await WWait(0.8);
+        await RenderSecondsAsync(0.8);
         _curTarget = Center(Island, 0.55, 0.7);
-        await WWait(1.2);
-        Click();
-        await WWait(0.3);
+        await RenderSecondsAsync(1.2);
+        Click(simTime);
+        await RenderSecondsAsync(0.3);
 
-        // Scene 2: Home tab
+        // Scene 2: Home tab (2.8s)
         _pinnedOpen = true;
         TabHome.IsChecked = true;
         Expand();
         _cursorOn = false;
         SetCaption("Главная и быстрые действия", "Скриншоты, OCR, QR-код, пипетка, запись экрана, команда и погода");
-        await WWait(2.8);
+        await RenderSecondsAsync(2.8);
 
-        // Scene 3: OpenCode AI Hub
+        // Scene 3: OpenCode AI Hub (3.1s)
         TabOpenCode.IsChecked = true;
-        await WWait(0.08);
         SeedOpenCodeDemoUi();
         Remeasure();
         SetCaption("OpenCode AI Hub (Ctrl+Alt+O)", "Сессии, модели, стриминг ответа, diff и разрешения в один клик");
-        await WWait(3.1);
+        await RenderSecondsAsync(3.1);
 
-        // Scene 4: Music + Vinyl + Lyrics
+        // Scene 4: Music + Vinyl + Lyrics (2.7s)
         TabMusic.IsChecked = true;
         SetCaption("Музыка, винил и караоке", "Плеер с синхронными словами песен, волной звука и эквалайзером");
-        await WWait(2.7);
+        await RenderSecondsAsync(2.7);
 
-        // Scene 5: Weather -> System & Dev Processes
+        // Scene 5: Weather -> System & Dev Processes (3.6s)
         TabWeather.IsChecked = true;
         SetCaption("Погода и календарь", "Почасовой прогноз Open-Meteo, ветер, УФ-индекс и напоминания");
-        await WWait(1.6);
+        await RenderSecondsAsync(1.6);
 
         TabSystem.IsChecked = true;
-        await WWait(0.08);
         SeedProcessesDemoUi();
         Remeasure();
         SetCaption("Система, процессы и порты", "CPU, RAM, GPU и список активных dev-процессов с локальными портами");
-        await WWait(2.0);
+        await RenderSecondsAsync(2.0);
 
-        // Scene 6: Command Bar + Compact countdown toast
+        // Scene 6: Command Bar + Compact countdown toast (3.7s)
         OpenCommandBar();
         CmdBarBox.Text = "таймер 10";
         SetCaption("Строка команд (Alt+Space)", "Программы, калькулятор, таймер, напоминания и команды > cmd");
-        await WWait(1.5);
+        await RenderSecondsAsync(1.5);
 
         CloseCommandBar();
         _pinnedOpen = false;
@@ -753,17 +803,21 @@ public partial class MainWindow
         _timer.SetKind(TimerKind.Timer);
         _timer.SetDuration(TimeSpan.FromMinutes(10));
         _timer.Start();
-        ShowToast("\uE945", "OpenIsland 2.0", "github.com/mmmatveyz/OpenIsland", null, (Brush)FindResource("Accent"), ms: 2200);
+        ShowToast("\uE945", "OpenIsland 2.0", "github.com/mmmatveyz/OpenIsland", null, (Brush)FindResource("Accent"), ms: 2500);
         SetCaption("Готово к работе", "Бесплатный Open Source (MIT) · Нативный WPF .NET 10");
-        await WWait(2.2);
+        await RenderSecondsAsync(2.2);
         _timer.Reset();
 
-        capturing = false;
-        System.Windows.Media.CompositionTarget.Rendering -= CaptureFrame;
-        System.Windows.Media.CompositionTarget.Rendering -= PromoFrame;
+        _deterministicDemo = false;
+        queue.CompleteAdding();
+        await writerTask;
         fs.Flush();
         stageWin.Close();
-        Log.Write($"readme-video: captured {capturedFrames} frames to {rawPath}");
+
+        string stats = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"unique={uniqueFrames}, written={writtenFrames}, duration={uniqueFrames / 60.0:0.2}s");
+        Log.Write($"readme-video: {stats}");
+        File.WriteAllText(System.IO.Path.Combine(folder, "stats.txt"), stats + Environment.NewLine);
         await Task.Delay(200);
         Application.Current.Shutdown();
     }

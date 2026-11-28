@@ -3508,6 +3508,10 @@ public partial class MainWindow : Window
 
     // ================================================================ frame loop
 
+#if DEBUG
+    private bool _deterministicDemo;
+#endif
+
     private void StartRendering()
     {
         if (_rendering) return;
@@ -3520,11 +3524,18 @@ public partial class MainWindow : Window
 
     private void RenderFrame(EventArgs e)
     {
+#if DEBUG
+        if (_deterministicDemo) return;
+#endif
         var now = ((RenderingEventArgs)e).RenderingTime;
         if (now == _lastFrame) return;
         double dt = _lastFrame == TimeSpan.Zero ? 1 / 60.0 : Math.Min(0.05, (now - _lastFrame).TotalSeconds);
         _lastFrame = now;
+        StepIslandFrame(dt);
+    }
 
+    private void StepIslandFrame(double dt)
+    {
         if (!_w.IsSettled || !_h.IsSettled) { CountAnimationFrame(dt); RecordPerf(dt); }
         _w.Step(dt);
         _h.Step(dt);
