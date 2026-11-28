@@ -57,7 +57,7 @@ public sealed class EqualizerApo
         if (gains.Count != Bands.Length) throw new ArgumentException($"need {Bands.Length} gains", nameof(gains));
         var g = gains.Select(x => Math.Round(Math.Clamp(x, -MaxGain, MaxGain), 1)).ToArray();
         var sb = new StringBuilder();
-        sb.Append("# Atoll widget equaliser. Written by the app; edits here are overwritten.\r\n");
+        sb.Append("# OpenIsland widget equaliser. Written by the app; edits here are overwritten.\r\n");
         if (bypass || g.All(x => x == 0))
         {
             sb.Append(bypass ? "# bypassed\r\n" : "# flat\r\n");
@@ -107,10 +107,10 @@ public sealed class EqualizerApo
         var config = File.Exists(ConfigFile) ? File.ReadAllText(ConfigFile) : "";
         var updated = WithInclude(config);
         if (updated == null) return;
-        var backup = ConfigFile + ".atoll-backup";
+        var backup = ConfigFile + ".openisland-backup";
         if (File.Exists(ConfigFile) && !File.Exists(backup)) File.Copy(ConfigFile, backup);
         WriteAtomic(ConfigFile, updated);
-        Log.Write("eq: added the Include line to config.txt (backup: config.txt.atoll-backup)");
+        Log.Write("eq: added the Include line to config.txt (backup: config.txt.openisland-backup)");
     }
 
     private static void WriteAtomic(string path, string text)

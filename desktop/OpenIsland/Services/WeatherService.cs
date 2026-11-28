@@ -241,7 +241,7 @@ public sealed class WeatherService
 
     // ------------------------------------------------------------------ the last weather, on disk (shown offline)
 
-    private static readonly string CacheFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DynamicIsland", "weather.json");
+    private static readonly string CacheFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenIsland", "weather.json");
 
     public static void Save(WeatherData w)
     {

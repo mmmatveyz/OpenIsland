@@ -234,7 +234,7 @@ public partial class MainWindow
                     _settings.Aura = "none";
                     _settings.HandDrawn = false;
                     UseCharacter("clawd");
-                    var req = new ClaudeBridge.PermissionRequest { Tool = "Bash", Details = "dotnet build -c Release", Project = "dynamic-island" };
+                    var req = new ClaudeBridge.PermissionRequest { Tool = "Bash", Details = "dotnet build -c Release", Project = "OpenIsland" };
                     EnqueuePermission(req);
                     await Until(0.5);
                     _cursorOn = true;
@@ -245,7 +245,7 @@ public partial class MainWindow
                     Answer("allow");
                     _cursorOn = false;
                     await Until(0.76);
-                    OnClaudeNotice(new ClaudeBridge.Notice("stop", "", "Сборка прошла успешно", "dynamic-island"));
+                    OnClaudeNotice(new ClaudeBridge.Notice("stop", "", "Сборка прошла успешно", "OpenIsland"));
                     break;
 
                 case "new":

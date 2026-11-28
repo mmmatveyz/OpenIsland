@@ -17,7 +17,7 @@ public sealed class FpsMeter : IDisposable
     private static readonly Guid D3D9 = new("783ACA0A-790E-4D7F-8451-AA850511C6B9");
     private readonly string _sessionName;
 
-    public FpsMeter(string sessionName = "AtollFps") => _sessionName = sessionName;
+    public FpsMeter(string sessionName = "OpenIslandFps") => _sessionName = sessionName;
 
     private TraceEventSession? _session;
     private readonly Dictionary<int, Queue<DateTime>> _presents = [];
@@ -122,7 +122,7 @@ public sealed class FpsMeter : IDisposable
     // ------------------------------------------------------------------ the helper: FPS right away, no sign-out
 
     /// <summary>Where the elevated helper writes {pid: fps} twice a second.</summary>
-    // ~\.atoll, not %LOCALAPPDATA%: the elevated helper may run outside the Store package's redirection,
+    // ~\.openisland, not %LOCALAPPDATA%: the elevated helper may run outside the Store package's redirection,
     // and then both sides must still see the same file
     public static string HelperFile => Path.Combine(Path.GetDirectoryName(ClaudeBridge.TokenPath)!, "fps-helper.json");
 
@@ -135,10 +135,10 @@ public sealed class FpsMeter : IDisposable
     {
         Log.Write($"fps helper: started for {parentPid}");
         try { AddToGroup(); } catch (Exception e) { Log.Write("fps helper: group: " + e.Message); }
-        using var meter = new FpsMeter("AtollFpsHelper");
+        using var meter = new FpsMeter("OpenIslandFpsHelper");
         if (!meter.Start()) { Log.Write($"fps helper: no access (denied={meter.AccessDenied})"); return; }
         Process? parent;
-        try { parent = Process.GetProcessById(parentPid); } catch { Log.Write("fps helper: Atoll is gone"); return; }
+        try { parent = Process.GetProcessById(parentPid); } catch { Log.Write("fps helper: OpenIsland is gone"); return; }
         Directory.CreateDirectory(Path.GetDirectoryName(HelperFile)!);
         while (!parent.HasExited)
         {

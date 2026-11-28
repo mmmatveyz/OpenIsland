@@ -45,7 +45,7 @@ public partial class MainWindow
     ];
 
     private const string ThemeStoreUrl = "https://raw.githubusercontent.com/mmmatveyz/OpenIsland/master/desktop/OpenIsland/themes/themes.json";
-    private static string PhotoPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DynamicIsland", "island-photo.jpg");
+    private static string PhotoPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenIsland", "island-photo.jpg");
 
     // ---------------------------------------------------------------- gallery
 

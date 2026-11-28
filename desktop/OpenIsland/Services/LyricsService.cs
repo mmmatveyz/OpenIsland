@@ -28,7 +28,7 @@ public sealed partial class LyricsService
     private readonly Dictionary<string, Lyrics?> _cache = new();
     private DateTime _pauseUntil;
 
-    private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DynamicIsland", "lyrics");
+    private static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenIsland", "lyrics");
 
     private static HttpClient CreateClient()
     {

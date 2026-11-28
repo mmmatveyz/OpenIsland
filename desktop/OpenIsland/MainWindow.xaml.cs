@@ -1038,8 +1038,8 @@ public partial class MainWindow : Window
                     await Task.Delay(3500);
                     var st = HomeMissed;
                     st.Add(new("\uE916", (Brush)FindResource("Accent"), L.T("Таймер"), L.T("Время вышло: 25:00"), DateTime.Now.AddMinutes(-42), null));
-                    st.Add(new("\uE896", (Brush)FindResource("AccentBlue"), L.T("Загрузка завершена"), "atoll-2.0-setup.exe", DateTime.Now.AddMinutes(-17), null));
-                    st.Add(new("✳", (Brush)FindResource("ClaudeOrange"), "Claude Code", "DynamicIsland · " + L.T("готово"), DateTime.Now.AddMinutes(-3), null));
+                    st.Add(new("\uE896", (Brush)FindResource("AccentBlue"), L.T("Загрузка завершена"), "OpenIslandSetup-2.0.0.exe", DateTime.Now.AddMinutes(-17), null));
+                    st.Add(new("✳", (Brush)FindResource("ClaudeOrange"), "Claude Code", "OpenIsland · " + L.T("готово"), DateTime.Now.AddMinutes(-3), null));
                     st.Add(new("\uE8BD", new SolidColorBrush(Color.FromRgb(0x2A, 0xAB, 0xEE)), "Telegram", L.T("Новое сообщение"), DateTime.Now, null));
                     _pinnedOpen = true; Expand(); await Task.Delay(1200);
                     int shot = 0;
@@ -1169,7 +1169,7 @@ public partial class MainWindow : Window
                     var dir = args.ElementAtOrDefault(r + 2) ?? System.IO.Path.GetTempPath();
                     Settings.ReadOnly = true;
                     Island.IsHitTestVisible = false; _settings.ExpandOnHover = false;
-                    var work = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "atoll-droptest");
+                    var work = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "openisland-droptest");
                     if (System.IO.Directory.Exists(work)) System.IO.Directory.Delete(work, true);
                     System.IO.Directory.CreateDirectory(work);
                     var rnd = new Random(7);
@@ -1481,7 +1481,7 @@ public partial class MainWindow : Window
                     ResetCosts();
                     await Record("open", () => { TabHome.IsChecked = true; _pinnedOpen = true; Expand(); }, shots: true);
                     await Record("close", () => { _pinnedOpen = false; SetMode(Mode.Compact); }, shots: true);
-                    await Record("toast", () => ShowToast("\uE73E", "Atoll", L.T("Готово")), shots: false);
+                    await Record("toast", () => ShowToast("\uE73E", "OpenIsland", L.T("Готово")), shots: false);
                     Log.Write("morphtest: " + TopCostsReport().Replace(Environment.NewLine, " | "));
                     Application.Current.Shutdown();
                     return;
@@ -1754,7 +1754,7 @@ public partial class MainWindow : Window
                     var backdrop = new Window
                     {
                         WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, ShowActivated = false,
-                        Left = tl.X, Top = tl.Y, Width = br.X - tl.X, Height = br.Y - tl.Y, Title = "Atoll glass test backdrop",
+                        Left = tl.X, Top = tl.Y, Width = br.X - tl.X, Height = br.Y - tl.Y, Title = "OpenIsland glass test backdrop",
                         Content = new System.Windows.Controls.Image { Source = wall, Stretch = Stretch.UniformToFill },
                     };
                     backdrop.Show();
@@ -1891,7 +1891,7 @@ public partial class MainWindow : Window
                             await Shot(wallName + "-eq-open");
                             _eqWriteNow?.Invoke();
                             Log.Write("eq test: WidgetEQ.txt = " + System.IO.File.ReadAllText(System.IO.Path.Combine(fake, EqualizerApo.FileName)).Replace(Environment.NewLine, " | "));
-                            Log.Write("eq test: config.txt = " + System.IO.File.ReadAllText(System.IO.Path.Combine(fake, "config.txt")).Replace(Environment.NewLine, " | ") + "; backup " + System.IO.File.Exists(System.IO.Path.Combine(fake, "config.txt.atoll-backup")));
+                            Log.Write("eq test: config.txt = " + System.IO.File.ReadAllText(System.IO.Path.Combine(fake, "config.txt")).Replace(Environment.NewLine, " | ") + "; backup " + System.IO.File.Exists(System.IO.Path.Combine(fake, "config.txt.openisland-backup")));
                             ToggleEqPanel(_musicCard!);
                             await Task.Delay(500);
                             _eqDirOverride = "";   // as if APO were not installed
@@ -2917,7 +2917,7 @@ public partial class MainWindow : Window
                             var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bmp));
                             using var fs = System.IO.File.Create(System.IO.Path.Combine(System.IO.Path.GetTempPath(), name)); png.Save(fs);
                         }
-                        await Task.Delay(9000); Shot(MusicPage, $"atoll-music-{id}.png");
+                        await Task.Delay(9000); Shot(MusicPage, $"openisland-music-{id}.png");
                         Log.Write($"musicplayer: page {MusicPage.ActualWidth:0}x{MusicPage.ActualHeight:0}, island {Island.ActualWidth:0}x{Island.ActualHeight:0}, window {Height:0}");
                         Application.Current.Shutdown();
                         return;
@@ -2941,7 +2941,7 @@ public partial class MainWindow : Window
                             await _media.Next(); await Task.Delay(5000); Say("next");
                         }
                     }
-                    _media.Choose("DynamicIsland.exe"); await Task.Delay(500);   // only Atoll's own player: the user's is left alone
+                    _media.Choose("OpenIsland.exe"); await Task.Delay(500);   // only OpenIsland's own player: the user's is left alone
                     if (_player.Open && Services.MediaService.IsOwn(_media.Current?.AppId ?? ""))
                     {
                         RefreshVolume(); Log.Write("musicplayer: volume " + VolumeLabel.Text);

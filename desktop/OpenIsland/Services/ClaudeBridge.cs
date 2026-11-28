@@ -22,9 +22,9 @@ public sealed class ClaudeBridge
     /// A random secret only this Windows user can read. The hook script sends it with every call,
     /// so other programs and web pages can't fake Claude Code requests.
     /// </summary>
-    // %USERPROFILE%\.atoll is not redirected inside the Store package, so the hook script (run by Claude Code) sees the same file
+    // %USERPROFILE%\.openisland is not redirected inside the Store package, so the hook script (run by Claude Code) sees the same file
     public static string TokenPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".atoll", "bridge.token");
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".openisland", "bridge.token");
 
     private static readonly Lazy<byte[]> Token = new(() =>
     {
@@ -129,7 +129,7 @@ public sealed class ClaudeBridge
             var agent = ctx.Request.QueryString["src"] == "codex" ? "Codex" : "Claude Code";
 
             // "Check" in Settings ran the installed hook: it got here, nothing to show
-            if (json["atoll_check"] is JsonValue check && check.TryGetValue<string>(out var nonce)) { CheckArrived?.Invoke(nonce); goto answer; }
+            if ((json["openisland_check"] ?? json["atoll_check"]) is JsonValue check && check.TryGetValue<string>(out var nonce)) { CheckArrived?.Invoke(nonce); goto answer; }
             EventArrived?.Invoke(agent);
 
             switch (ctx.Request.Url?.AbsolutePath)
@@ -159,7 +159,7 @@ public sealed class ClaudeBridge
                     if (behavior is "allow" or "deny")
                     {
                         var decision = new JsonObject { ["behavior"] = behavior };
-                        if (behavior == "deny") decision["message"] = "The user denied this from Atoll.";
+                        if (behavior == "deny") decision["message"] = "The user denied this from OpenIsland.";
                         response = new JsonObject
                         {
                             ["hookSpecificOutput"] = new JsonObject

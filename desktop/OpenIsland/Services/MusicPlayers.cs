@@ -75,7 +75,7 @@ public static class RadioDirectory
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
         var version = typeof(RadioDirectory).Assembly.GetName().Version?.ToString(3) ?? "1";
-        http.DefaultRequestHeaders.UserAgent.ParseAdd($"Atoll/{version}");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"OpenIsland/{version}");
         return http;
     }
 

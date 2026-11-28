@@ -9,7 +9,7 @@ namespace DynamicIsland.Services;
 /// DynamicIsland.exe --hook &lt;Event&gt; [--src codex]: what Claude Code and Codex run for their hooks, the same as
 /// Assets\claude-hook.ps1 without a hidden PowerShell. The agent's JSON on stdin goes to the island's bridge; a
 /// PermissionRequest's answer comes back on stdout. If the island is not running, the agent behaves as usual. What
-/// went wrong (never the body) goes to %USERPROFILE%\.atoll\hook.log, kept under 64 KB. No WPF is started.
+/// went wrong (never the body) goes to %USERPROFILE%\.openisland\hook.log, kept under 64 KB. No WPF is started.
 /// </summary>
 public static class HookRelay
 {
@@ -26,7 +26,7 @@ public static class HookRelay
             using (var stdin = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)))
                 body = stdin.ReadToEnd();
             var token = ReadToken();
-            if (token.Length == 0) Write(src, evt, "no bridge token (is Atoll installed and started once?)");
+            if (token.Length == 0) Write(src, evt, "no bridge token (is OpenIsland installed and started once?)");
             else
             {
                 int timeout = permission ? 115 : 3;
@@ -40,7 +40,7 @@ public static class HookRelay
                 {
                     using var response = http.Send(request);
                     if (!response.IsSuccessStatusCode)
-                        Write(src, evt, $"the island answered {(int)response.StatusCode}" + (response.StatusCode == HttpStatusCode.Forbidden ? " (the token in .atoll\\bridge.token is not the island's)" : ""));
+                        Write(src, evt, $"the island answered {(int)response.StatusCode}" + (response.StatusCode == HttpStatusCode.Forbidden ? " (the token in .openisland\\bridge.token is not the island's)" : ""));
                     else if (permission)
                     {
                         var answer = new StreamReader(response.Content.ReadAsStream(), Encoding.UTF8).ReadToEnd();
@@ -60,7 +60,7 @@ public static class HookRelay
 
     private static string ReadToken()
     {
-        foreach (var path in new[] { ClaudeBridge.TokenPath, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DynamicIsland", "bridge.token") })
+        foreach (var path in new[] { ClaudeBridge.TokenPath, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenIsland", "bridge.token") })
         {
             try { if (File.Exists(path)) return File.ReadAllText(path).Trim(); }
             catch (IOException) { }   // being written: the next path, or nothing

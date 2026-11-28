@@ -1,8 +1,8 @@
-# Atoll <-> Claude Code / Codex bridge.
+# OpenIsland <-> Claude Code / Codex bridge.
 # Claude Code runs this for PermissionRequest / Notification / Stop hooks and, in the background, PostToolUse of its
 # task list tools; Codex for PermissionRequest / Stop.
 # If the island is not running, the agent behaves as usual. What went wrong (never the request's body) goes to
-# %USERPROFILE%\.atoll\hook.log, kept under 64 KB.
+# %USERPROFILE%\.openisland\hook.log, kept under 64 KB.
 param([string]$Event = "Notification", [string]$Source = "claude")
 
 $ErrorActionPreference = 'SilentlyContinue'
@@ -17,7 +17,7 @@ $src = if ($Source -eq 'codex') { 'codex' } else { 'claude' }
 
 function Write-HookLog([string]$what) {
     try {
-        $dir = Join-Path $env:USERPROFILE '.atoll'
+        $dir = Join-Path $env:USERPROFILE '.openisland'
         $log = Join-Path $dir 'hook.log'
         if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
         $utf8 = New-Object Text.UTF8Encoding $false
@@ -31,10 +31,10 @@ function Write-HookLog([string]$what) {
 }
 
 # the island's secret (only this Windows user can read it) proves the call comes from the agent's hook
-$tokenFile = Join-Path $env:USERPROFILE '.atoll\bridge.token'
-if (-not (Test-Path $tokenFile)) { $tokenFile = Join-Path $env:LOCALAPPDATA 'DynamicIsland\bridge.token' }
+$tokenFile = Join-Path $env:USERPROFILE '.openisland\bridge.token'
+if (-not (Test-Path $tokenFile)) { $tokenFile = Join-Path $env:LOCALAPPDATA 'OpenIsland\bridge.token' }
 $token = if (Test-Path $tokenFile) { (Get-Content $tokenFile -Raw).Trim() } else { '' }
-if (-not $token) { Write-HookLog "no bridge token (is Atoll installed and started once?)" }
+if (-not $token) { Write-HookLog "no bridge token (is OpenIsland installed and started once?)" }
 else {
     try {
         $bytes = [Text.Encoding]::UTF8.GetBytes($body)
@@ -45,7 +45,7 @@ else {
         $e = $_.Exception
         $why = if ($e -is [Net.WebException] -and $e.Status -eq [Net.WebExceptionStatus]::ConnectFailure) { 'connection refused (is the island running?)' }
                elseif ($e -is [Net.WebException] -and $e.Status -eq [Net.WebExceptionStatus]::Timeout) { "no answer in $timeout s (is the island running?)" }
-               elseif ($e -is [Net.WebException] -and $e.Response) { "the island answered $([int]$e.Response.StatusCode) (403: the token in .atoll\bridge.token is not the island's)" }
+               elseif ($e -is [Net.WebException] -and $e.Response) { "the island answered $([int]$e.Response.StatusCode) (403: the token in .openisland\bridge.token is not the island's)" }
                else { $e.GetType().Name + ': ' + $e.Message }
         Write-HookLog $why
     }

@@ -34,8 +34,8 @@ public static class Updater
     {
         get
         {
-            // ATOLL_FAKE_VERSION=1.0.0 pretends to be an older build (for testing the updater)
-            if (Version.TryParse(Environment.GetEnvironmentVariable("ATOLL_FAKE_VERSION"), out var fake)) return fake;
+            // OPENISLAND_FAKE_VERSION=1.0.0 pretends to be an older build (for testing the updater)
+            if (Version.TryParse(Environment.GetEnvironmentVariable("OPENISLAND_FAKE_VERSION"), out var fake)) return fake;
             var v = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0);
             return new Version(v.Major, v.Minor, Math.Max(0, v.Build));
         }

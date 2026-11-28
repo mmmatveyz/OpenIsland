@@ -127,10 +127,10 @@ public partial class MainWindow
                 _menuTypedAt = arg == "on" ? DateTime.Now.AddSeconds(60) : default;
                 break;
             case "claude-ask":
-                EnqueuePermission(new ClaudeBridge.PermissionRequest { Tool = "Bash", Details = "dotnet build -c Release", Project = "dynamic-island" });
+                EnqueuePermission(new ClaudeBridge.PermissionRequest { Tool = "Bash", Details = "dotnet build -c Release", Project = "OpenIsland" });
                 break;
             case "claude-done":
-                OnClaudeNotice(new ClaudeBridge.Notice("stop", "", "Сборка прошла успешно", "dynamic-island"));
+                OnClaudeNotice(new ClaudeBridge.Notice("stop", "", "Сборка прошла успешно", "OpenIsland"));
                 break;
             case "expand":
                 _pinnedOpen = true;

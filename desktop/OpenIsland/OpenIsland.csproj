@@ -60,7 +60,6 @@
 
   <ItemGroup>
     <None Update="Assets\claude-hook.ps1" CopyToOutputDirectory="PreserveNewest" />
-    <Resource Include="Assets\icon.ico" />
     <Resource Include="Assets\OpenIsland.ico" />
     <Resource Include="Assets\staplebops-01.mp3" />
     <EmbeddedResource Include="Assets\lang\*.json" />

@@ -11,7 +11,8 @@ namespace DynamicIsland;
 /// </summary>
 public partial class MainWindow
 {
-    private const string ThemeCodePrefix = "atoll-theme:1:";
+    private const string ThemeCodePrefix = "openisland-theme:1:";
+    private const string LegacyThemeCodePrefix = "atoll-theme:1:";
     private static readonly string[] AccentChoices = ["#30D158", "#0A84FF", "#BF5AF2", "#FF375F", "#FF9F0A", "#FFD60A", "#64D2FF", "#B9A4FF"];
 
     private TextBox? _themeName, _themeIsland, _themeAccent, _themeCode;
@@ -68,7 +69,7 @@ public partial class MainWindow
             row.Children.Add(Label(L.T("Название"))); row.Children.Add(_themeName); row.Children.Add(save);
             host.Children.Add(row);
 
-            _themeCode = Box(200, L.T("Код темы: atoll-theme:…"));
+            _themeCode = Box(200, L.T("Код темы: openisland-theme:…"));
             var add = new Button { Style = (Style)FindResource("GhostPill"), Content = L.T("Добавить по коду"), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0) };
             add.Click += (_, _) => ImportTheme(_themeCode!.Text);
             var row2 = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
@@ -139,8 +140,11 @@ public partial class MainWindow
     private static CustomTheme? ParseThemeCode(string code)
     {
         code = code.Trim();
-        if (!code.StartsWith(ThemeCodePrefix, StringComparison.OrdinalIgnoreCase) || code.Length > 400) return null;
-        var p = code[ThemeCodePrefix.Length..].Split('|');
+        var prefix = code.StartsWith(ThemeCodePrefix, StringComparison.OrdinalIgnoreCase) ? ThemeCodePrefix
+                   : code.StartsWith(LegacyThemeCodePrefix, StringComparison.OrdinalIgnoreCase) ? LegacyThemeCodePrefix
+                   : null;
+        if (prefix == null || code.Length > 400) return null;
+        var p = code[prefix.Length..].Split('|');
         if (p.Length != 6) return null;
         string name;
         try { name = Uri.UnescapeDataString(p[0]).Trim(); } catch { return null; }
@@ -154,7 +158,7 @@ public partial class MainWindow
     private void ImportTheme(string code)
     {
         var t = ParseThemeCode(code);
-        if (t == null) { _themeStatus!.Text = L.T("Это не код темы. Он начинается с «atoll-theme:»."); return; }
+        if (t == null) { _themeStatus!.Text = L.T("Это не код темы. Он начинается с «openisland-theme:»."); return; }
         if (_settings.CustomThemes.Count >= 40) { _themeStatus!.Text = L.T("Слишком много своих тем — удалите лишние."); return; }
         _settings.CustomThemes.Add(t);
         _settings.Save();

@@ -13,7 +13,7 @@ public sealed class Note
 public static class NotesStore
 {
     private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DynamicIsland", "notes.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenIsland", "notes.json");
 
     public static List<Note> Notes { get; } = Load();
 

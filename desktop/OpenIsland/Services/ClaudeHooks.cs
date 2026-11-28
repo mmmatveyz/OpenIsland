@@ -20,7 +20,7 @@ public static class ClaudeHooks
     private static string SettingsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "settings.json");
 
-    // next to the bridge token in ~\.atoll: %LOCALAPPDATA% is redirected inside the Store package, and
+    // next to the bridge token in ~\.openisland: %LOCALAPPDATA% is redirected inside the Store package, and
     // Claude Code / Codex (outside the package) would not find the script there
     internal static string ScriptPath => Path.Combine(Path.GetDirectoryName(ClaudeBridge.TokenPath)!, Marker);
 
@@ -29,7 +29,7 @@ public static class ClaudeHooks
     /// complained about, and about 0.3 s instead of 1.6 s per event. The Store version keeps the script: its exe in
     /// WindowsApps can't be started from outside the package.
     /// </summary>
-    private static bool UseExe => !AppPackage.IsPackaged && Environment.ProcessPath is { } p && p.EndsWith("DynamicIsland.exe", StringComparison.OrdinalIgnoreCase);
+    private static bool UseExe => !AppPackage.IsPackaged && Environment.ProcessPath is { } p && p.EndsWith("OpenIsland.exe", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The command a hook for this event runs.</summary>
     internal static string HookCommand(string evt, bool codex = false) => UseExe
@@ -38,7 +38,7 @@ public static class ClaudeHooks
 
     /// <summary>One of the island's hook entries: the script (up to 2.0.0) or the exe.</summary>
     internal static bool IsOurs(string? text) => text != null &&
-        (text.Contains(Marker, StringComparison.OrdinalIgnoreCase) || text.Contains("DynamicIsland.exe", StringComparison.OrdinalIgnoreCase) && text.Contains("--hook", StringComparison.Ordinal));
+        (text.Contains(Marker, StringComparison.OrdinalIgnoreCase) || (text.Contains("OpenIsland.exe", StringComparison.OrdinalIgnoreCase) || text.Contains("DynamicIsland.exe", StringComparison.OrdinalIgnoreCase)) && text.Contains("--hook", StringComparison.Ordinal));
 
     public static bool IsInstalled
     {
@@ -216,7 +216,7 @@ public static class ClaudeHooks
     private static void Save(JsonObject root)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-        var backup = SettingsPath + ".before-dynamic-island";
+        var backup = SettingsPath + ".before-openisland";
         if (File.Exists(SettingsPath) && !File.Exists(backup)) File.Copy(SettingsPath, backup);
         File.WriteAllText(SettingsPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }

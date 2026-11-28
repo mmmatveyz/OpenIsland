@@ -173,11 +173,11 @@ public partial class MainWindow
 
     private async void ClaudeCheck_Click(object sender, RoutedEventArgs e) =>
         ClaudeHooksStatus.Text = await CheckHookAsync("Claude Code", ClaudeHooks.InstalledCommand("Notification"), gitBash: true,
-            """{"hook_event_name":"Notification","notification_type":"atoll_check","message":"Atoll check","atoll_check":"{0}"}""");
+            """{"hook_event_name":"Notification","notification_type":"openisland_check","message":"OpenIsland check","openisland_check":"{0}"}""");
 
     private async void CodexCheck_Click(object sender, RoutedEventArgs e) =>
         CodexHooksStatus.Text = await CheckHookAsync("Codex", CodexHooks.InstalledCommand(), gitBash: false,
-            """{"hook_event_name":"Stop","atoll_check":"{0}"}""");
+            """{"hook_event_name":"Stop","openisland_check":"{0}"}""");
 
     /// <summary>
     /// "Check": the installed hook command is run the way the agent runs it, with a test event, and the bridge

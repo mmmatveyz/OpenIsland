@@ -25,8 +25,7 @@ public static class CaptureService
         get
         {
             var root = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-            var dir = Path.Combine(root, "Dynamic Island");          // folder from before the rename
-            if (!Directory.Exists(dir)) dir = Path.Combine(root, "Atoll");
+            var dir = Path.Combine(root, "OpenIsland");
             Directory.CreateDirectory(dir);
             return dir;
         }

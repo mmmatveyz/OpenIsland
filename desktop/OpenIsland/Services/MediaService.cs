@@ -380,7 +380,7 @@ public sealed class MediaService
     }
 
     /// <summary>The session of Atoll's own player (radio, files).</summary>
-    public static bool IsOwn(string aumid) => aumid.Contains("DynamicIsland", StringComparison.OrdinalIgnoreCase);
+    public static bool IsOwn(string aumid) => aumid.Contains("OpenIsland", StringComparison.OrdinalIgnoreCase) || aumid.Contains("DynamicIsland", StringComparison.OrdinalIgnoreCase);
 
     public static string PrettyAppName(string aumid)
     {
