@@ -18,7 +18,7 @@ public static class Updater
     public const string Repo = "mmmatveyz/OpenIsland";
     public static string ReleasesPage => $"https://github.com/{Repo}/releases/latest";
 
-    public sealed record UpdateInfo(Version Version, string Tag, string? SetupUrl, long SetupSize, string? Sha256, string PageUrl);
+    public sealed record UpdateInfo(Version Version, string Tag, string? SetupUrl, long SetupSize, string? Sha256, string PageUrl, string Notes = "");
 
     private static readonly HttpClient Http = CreateClient();
 
@@ -75,7 +75,74 @@ public static class Updater
             break;
         }
         var page = root.TryGetProperty("html_url", out var h) ? h.GetString() ?? ReleasesPage : ReleasesPage;
-        return new UpdateInfo(latest, tag, url, size, sha, page);
+        var notes = root.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? "" : "";
+        return new UpdateInfo(latest, tag, url, size, sha, page, notes);
+    }
+
+    /// <summary>Extracts concise summary bullets from GitHub release Markdown body in the user's preferred language.</summary>
+    public static List<string> ParseReleaseNotes(string? markdown, bool preferRussian)
+    {
+        if (string.IsNullOrWhiteSpace(markdown)) return [];
+
+        var lines = markdown.Replace("\r", "").Split('\n');
+        var all = new List<(string Section, string Text)>();
+        string section = "";
+        bool hasRu = false, hasEn = false;
+
+        foreach (var raw in lines)
+        {
+            var trimmed = raw.Trim();
+            if (trimmed.StartsWith("### ") || trimmed.StartsWith("## "))
+            {
+                var heading = trimmed.TrimStart('#', ' ');
+                if (heading.Contains("по-русски", StringComparison.OrdinalIgnoreCase)
+                    || heading.Contains("что нового", StringComparison.OrdinalIgnoreCase))
+                {
+                    section = "ru";
+                    hasRu = true;
+                }
+                else if (heading.Contains("what's new", StringComparison.OrdinalIgnoreCase)
+                         || heading.Contains("english", StringComparison.OrdinalIgnoreCase))
+                {
+                    section = "en";
+                    hasEn = true;
+                }
+                else if (heading.Contains("скачать", StringComparison.OrdinalIgnoreCase)
+                         || heading.Contains("download", StringComparison.OrdinalIgnoreCase))
+                {
+                    section = "skip";
+                }
+                else
+                {
+                    section = "";
+                }
+                continue;
+            }
+
+            if (section == "skip") continue;
+            if (!trimmed.StartsWith("- ") && !trimmed.StartsWith("* ")) continue;
+
+            var text = trimmed[2..].Replace("**", "").Replace("`", "").Trim();
+            if (text.Length == 0) continue;
+
+            int colon = text.IndexOf(": ", StringComparison.Ordinal);
+            int stop = text.IndexOf(". ", Math.Max(0, colon), StringComparison.Ordinal);
+            if (stop > 0 && text.Length > 150) text = text[..(stop + 1)];
+            all.Add((section, text));
+        }
+
+        string? want = hasRu && hasEn ? (preferRussian ? "ru" : "en")
+                     : hasRu && preferRussian ? "ru"
+                     : hasEn && !preferRussian ? "en"
+                     : null;
+
+        var result = new List<string>();
+        foreach (var (sec, text) in all)
+        {
+            if (want != null && sec != want) continue;
+            result.Add(text);
+        }
+        return result;
     }
 
     /// <summary>Download the installer to a temp file and verify it. Reports 0..1.</summary>

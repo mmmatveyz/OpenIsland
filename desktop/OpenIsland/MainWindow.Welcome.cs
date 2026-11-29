@@ -41,7 +41,16 @@ public partial class MainWindow
         });
     }
 
-    private void WhatsNew_Click(object sender, RoutedEventArgs e) => ShowWhatsNew(Updater.Current.ToString(3));
+    private void WhatsNew_Click(object sender, RoutedEventArgs e)
+    {
+        if (_update != null)
+        {
+            var notes = Updater.ParseReleaseNotes(_update.Notes, Loc.Lang is "ru" or "uk");
+            ShowWhatsNew(_update.Version.ToString(3), notes, _update.PageUrl);
+            return;
+        }
+        ShowWhatsNew(Updater.Current.ToString(3));
+    }
 
     // ------------------------------------------------------------------ the card under the island
 
@@ -228,9 +237,9 @@ public partial class MainWindow
         return result;
     }
 
-    private void ShowWhatsNew(string version)
+    private void ShowWhatsNew(string version, List<string>? overrideLines = null, string? pageUrl = null)
     {
-        var lines = WhatsNew(version);
+        var lines = overrideLines ?? WhatsNew(version);
         var (win, body, buttons, title) = OpenCard(460);
         title.Text = L.F("OpenIsland {0} — что нового", version);
         if (lines.Count == 0) body.Children.Add(CardText(L.T("Исправления и мелкие улучшения."), muted: true));
@@ -258,7 +267,7 @@ public partial class MainWindow
         }
         body.Children.Add(new ScrollViewer { Content = list, MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         buttons.Children.Add(CardButton(L.T("GitHub"), "GhostPill", () => SafeShell.OpenUrl(RepoUrl)));
-        if (!AppPackage.IsPackaged) buttons.Children.Add(CardButton(L.T("Все версии"), "GhostPill", () => SafeShell.OpenUrl(ReleasesUrl)));
+        if (!AppPackage.IsPackaged) buttons.Children.Add(CardButton(L.T("Все версии"), "GhostPill", () => SafeShell.OpenUrl(pageUrl ?? ReleasesUrl)));
         buttons.Children.Add(CardButton(L.T("Понятно"), "AccentPill", win.Close));
         win.Show();
     }
