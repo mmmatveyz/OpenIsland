@@ -32,63 +32,50 @@
 OpenIsland/
 ├── AGENTS.md                      # Данный файл: правила и гайды для ИИ-агентов
 ├── README.md                      # Главный обзор проекта для разработчиков
-├── OpenIsland.sln                 # Решение .NET (desktop/OpenIsland)
-├── docs/                          # Детальная архитектурная документация
+├── OpenIsland.sln                 # Решение .NET (desktop/OpenIsland + tests/OpenIsland.Tests)
+├── docs/                          # Архитектурная документация и медиа
 │   ├── ARCHITECTURE.md            # Устройство окна, рендеринга, сервисов и OpenCode
 │   ├── ROADMAP.md                 # План развития и текущий статус фаз
-│   ├── PRODUCT.md                 # Карта функций: что откуда, идентичность, план
-│   └── AI_SESSION_AUTH.md         # Отложенный дизайн авторизации по подпискам
-├── desktop/OpenIsland/            # ОСНОВНОЕ приложение (C# WPF)
-│   ├── MainWindow.xaml            # Разметка островка, панелей и карточек
-│   ├── MainWindow.xaml.cs         # Окно, View/Panel-роутинг, форма капсулы
-│   ├── MainWindow.Shape.cs        # Пружинная геометрия, стекло, морфинг
-│   ├── MainWindow.Pointer.cs      # Мышь, drag, hover, контекстное меню
-│   ├── MainWindow.Media.cs        # Плеер, эквалайзер, обложки
-│   ├── MainWindow.Timer.cs        # Таймер
-│   ├── MainWindow.Menu.cs         # Меню и настройки
-│   ├── MainWindow.Status.cs       # Громкость, заряд, наушники, сеть
+│   ├── PRODUCT.md                 # Историческая карта функций (v1.x)
+│   ├── AI_SESSION_AUTH.md         # Отложенный дизайн авторизации по подпискам
+│   └── media/                     # Промо-превью (openisland-preview.gif, openisland-promo.mp4)
+├── desktop/OpenIsland/            # ОСНОВНОЕ приложение (C# WPF, .NET 10)
+│   ├── MainWindow.xaml            # Разметка островка, вкладок, виджетов и настроек
+│   ├── MainWindow.xaml.cs         # Окно-оверлей, роутинг вкладок, цикл тиков и shutdown
+│   ├── MainWindow.Glass.cs        # Liquid Glass захват фона и отрисовка стекла
+│   ├── MainWindow.LiquidGlass.cs  # Настройки/обновление стеклянной поверхности
+│   ├── MainWindow.Liquid.cs       # Пружины, реактивный отклик на курсор и звук
+│   ├── MainWindow.Media.cs        # Плеер, WASAPI-эквалайзер, прогресс и караоке
+│   ├── MainWindow.MusicExtras.cs  # Волна музыки, повтор (SMTC) и избранное OpenIsland
+│   ├── MainWindow.Weather.cs      # Карточка «Погода»: текущий статус, почасовой прогноз, город
 │   ├── MainWindow.OpenCode.cs     # UI OpenCode AI Hub, звук и тост завершения задачи
-│   ├── MainWindow.Perf.cs         # Карточка мониторинга ПК
-│   ├── MainWindow.Processes.cs    # Карточка «Процессы и порты»
-│   ├── MainWindow.Clipboard.cs    # Карточка истории буфера обмена
-│   ├── MainWindow.Weather.cs      # Карточка «Погода»: почасовой прогноз, авто IP, ручной поиск города
-│   ├── MainWindow.FileShelf.cs    # Карточка «Полка файлов»: drag & drop, drag-out наружу
-│   ├── FileShelf.cs               # Модель и персистентность полки файлов
-│   ├── WeatherService.cs          # Открытый API Open-Meteo и геокодер городов
-│   ├── WeatherMath.cs             # Форматирование метео-данных и WMO-кодов
-│   ├── SoundFx.cs                 # Звуковые микро-эффекты интерфейса (щелчки, поп, тык)
-│   ├── ColorPickerWindow.cs       # Экранная пипетка цвета (Ctrl+Alt+C) с лупой
-│   ├── ScreenOcrWindow.cs         # Экранный снимок с OCR текста (Ctrl+Alt+X)
-│   ├── DevProcesses.cs            # Чистая логика процессов/портов (фильтр, версии, формат)
-│   ├── DevProcessService.cs       # Фоновый опрос dev-процессов и завершение
-│   ├── PortScanner.cs             # Владельцы портов через IP Helper API
-│   ├── QuickActions.cs            # Чистая логика быстрого запуска (список, проверки, запуск)
-│   ├── MainWindow.QuickLaunch.cs  # Карточка «Быстрый запуск»: системные утилиты и свои .exe
-│   ├── OpenCodeService*.cs        # REST/SSE клиент OpenCode (partial): ядро, пейринг+DPAPI, HTTP, сессии, команды, SSE, диффы
-│   ├── OpenCodeSelfTest.cs        # Диагностический прогон (--selftest)
-│   ├── SessionList.cs             # Чистая логика списка сессий (порядок, поиск, время)
-│   ├── PerfService.cs             # CPU/ядра/диск, RAM, сеть, GPU, температура (опрос по требованию)
-│   ├── PerfMath.cs                # Агрегация загрузки ядер CPU для столбиков мониторинга
-│   ├── ClipboardService.cs        # История буфера обмена (только в памяти)
-│   ├── Chime.cs                   # Звук завершения задачи (staplebops-01, MIT)
-│   ├── Settings.cs                # Настройки в реестре
-│   ├── Native.cs                  # Win32: topmost, toolwindow, DWM, клики
-│   ├── MediaService.cs            # Интеграция с системным медиаплеером (GSMTC)
-│   ├── WinampIpc.cs               # Резервный канал AIMP/Winamp через окно Winamp v1.x (IPC + разбор заголовка)
-│   ├── AudioService.cs            # Громкость и пик вывода (IAudioMeterInformation)
-│   ├── SpectrumService.cs         # Захват системного звука (WASAPI loopback)
-│   ├── Updater.cs                 # Обновления через GitHub Releases (mmmatveyz/OpenIsland)
-│   ├── Autostart.cs               # Автозапуск с Windows
-│   ├── Fonts/                     # Inter + Phosphor Fill (встроенные ресурсы)
-│   ├── Gadgets/                   # PNG-графика виджетов
-│   ├── Assets/                    # Иконка приложения и звук завершения задачи
+│   ├── MainWindow.Claude.cs       # Карточка разрешений и чеклиста для Claude Code / Codex
+│   ├── MainWindow.Processes.cs    # Карточка «Процессы и порты» во вкладке «Система»
+│   ├── MainWindow.Command.cs      # Строка команд (Alt+Space / кнопка «Команда»)
+│   ├── MainWindow.Updates.cs      # Автопроверка обновлений и установка в один клик
+│   ├── MainWindow.Welcome.cs      # Онбординг и окно «Что нового» (GitHub release notes / CHANGELOG)
+│   ├── MainWindow.Widgets*.cs     # Виджеты рабочего стола и визуализатор (MainWindow.WidgetViz.cs)
+│   ├── MainWindow.Promo.cs        # Детерминированный 60fps рендер демо-ролика (--readme-video, Debug)
+│   ├── Services/                  # Сервисы и чистая бизнес-логика
+│   │   ├── MediaService.cs        # SMTC + нормализация таймлайна, перемотка, LegacyPlayers
+│   │   ├── AudioService.cs        # Громкость по приложениям и пик вывода (IAudioMeterInformation)
+│   │   ├── AudioVisualizer.cs     # WASAPI loopback захват + 48-полосный FFT (Spectrum.cs)
+│   │   ├── WeatherService.cs      # MET Norway (complete) + Open-Meteo/Nominatim резерв
+│   │   ├── Updater.cs             # GitHub Releases (mmmatveyz/OpenIsland), SHA-256, ParseReleaseNotes
+│   │   ├── Settings.cs            # Настройки в %APPDATA%\OpenIsland\settings.json
+│   │   ├── ClaudeBridge.cs        # Локальный мост (127.0.0.1:47811) + ClaudeHooks / CodexHooks / HookRelay
+│   │   ├── Dev/                   # DevProcesses, DevProcessService, PortScanner
+│   │   └── OpenCode/              # REST/SSE клиент OpenCode (DPAPI токен, сессии, диффы)
+│   ├── Views/                     # Кастомные контролы и эффекты (GlassEffect, JellySlider, RubberStack, MenuMorph, Scrubber, EqView, MusicRecordView, VisualizerView, SeasonView, CharacterView, RegionPicker)
+│   ├── themes/themes.json         # Онлайн/офлайн каталог тем (встроенный ресурс)
+│   ├── Assets/                    # OpenIsland.ico, staplebops-01.mp3, lang/*.json (6 локалей)
+│   ├── CHANGELOG.md               # История изменений (встраивается как ресурс)
 │   └── OpenIsland.csproj
 ├── installer/OpenIsland.iss       # Скрипт Inno Setup (per-user установщик)
-├── scripts/build.ps1              # Сборка, запуск, self-test и установщик
-├── tests/OpenIsland.Tests/        # Юнит-тесты (xUnit): логика без UI
+├── scripts/build.ps1              # Сборка, запуск, self-test, тесты и установщик
+├── tests/OpenIsland.Tests/        # Юнит-тесты (xUnit, -warnaserror)
 ├── bin/OpenIsland/                # Результат сборки (OpenIsland.exe)
-├── Запуск_OpenIsland.bat          # Запуск в один клик (собирает при необходимости)
-└── .dotnet/                       # Локально установленный SDK (в git не попадает)
+└── .dotnet/                       # Локально установленный .NET 10 SDK (в git не попадает)
 ```
 
 ---

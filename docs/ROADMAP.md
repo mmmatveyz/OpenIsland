@@ -3,6 +3,11 @@
 План развития. Отметки отражают фактическое состояние нативной WPF-версии (`desktop/OpenIsland`).
 
 - [x] **Полная смена UI-базы на Atoll (v2.0.0)**: переход на архитектуру MIT-проекта `Fuwni/dynamic-island-windows` (.NET 10, Liquid Glass HLSL-шейдер, `RubberStack` вкладки, `JellySlider`, `MenuMorph`, встроенные страницы Погоды, Музыки, Таймера, Буфера, Заметок, Календаря, Системы, Виджетов) с сохранением **OpenCode AI Hub** (`TabOpenCode` / `OpenCodePage`, `MainWindow.OpenCode.cs`) и карточки **«Процессы и порты»** (`MainWindow.Processes.cs`) в `SystemPage`.
+- [x] **Патч-релиз v2.0.1 и пост-релизные улучшения**:
+  - Живой эквалайзер `EqBars` и `MusicBars` переведён на реальный WASAPI loopback FFT (`AudioVisualizer` + `Spectrum.DownsampleBars`).
+  - Нормализация Windows SMTC-таймлайна (`MediaService.NormalizeTimeline`), оптимистичная перемотка с синхронизацией караоке, скрытие кнопки повтора при `IsRepeatEnabled = False`.
+  - Основной источник погоды переключён на `MET Norway` (`locationforecast/2.0/complete`, с резервом `Open-Meteo`), уточнены подписи `Мокрый снег` / `Ледяная морось`.
+  - Окно «Что нового» при наличии обновления показывает release notes доступного релиза из GitHub API (`Updater.ParseReleaseNotes`).
 
 ---
 

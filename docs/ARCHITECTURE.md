@@ -3,10 +3,11 @@
 > [!NOTE]
 > ## Версия 2.0 (база Atoll, .NET 10)
 > Начиная с ветки `v2-atoll-base` (v2.0.0), UI и анимационное ядро OpenIsland перенесены на **WPF .NET 10 (`net10.0-windows10.0.19041.0`, `x64`)** на базе open-source проекта [Atoll](https://github.com/Fuwni/dynamic-island-windows) (лицензия MIT):
-> - **Эффект стекла и физика**: `GlassEffect` (Liquid Glass), 60fps-анимации переходов, компактный и расширенный режимы, настройка вкладок и команд.
+> - **Эффект стекла и физика**: `GlassEffect` (Liquid Glass HLSL), `RubberStack`, `JellySlider`, `MenuMorph`, компактный и расширенный режимы, строка команд (`Alt+Space`).
+> - **Медиа, погода, агенты и обновления (v2.0.1+)**: реальный WASAPI FFT эквалайзер (`AudioVisualizer` + `Spectrum.DownsampleBars`), нормализация SMTC-таймлайна и перемотки (`MediaService`), погода через `MET Norway complete` с резервом `Open-Meteo` (`WeatherService`), хуки Claude Code и Codex (`ClaudeBridge`, `ClaudeHooks`, `CodexHooks`), автообновление с предпросмотром release notes (`Updater.ParseReleaseNotes`).
 > - **Интеграция OpenCode AI Hub**: встроенная вкладка и страница `TabOpenCode` / `OpenCodePage` (`MainWindow.OpenCode.cs`, `Services/OpenCode/*`) с DPAPI-токенами, стримингом, diff и подтверждением разрешений, а также звуком завершения (`Assets/staplebops-01.mp3`, `Chime`).
 > - **Процессы и порты**: плитка мониторинга dev-процессов и занятых портов внутри `SystemPage` (`MainWindow.Processes.cs`, `Services/Dev/*`, опрос только при открытой странице).
-> - Разделы ниже описывают исходную архитектуру v1.x, часть модулей (`OpenCodeService*`, `DevProcessService`, `PortScanner`, `Chime`, `Updater`) сохранена и адаптирована для v2.0.
+> - Разделы ниже описывают исходную архитектуру v1.x; часть модулей (`Services/OpenCode/*`, `Services/Dev/*`, `Chime`, `Updater`) сохранена и адаптирована для v2.0.
 
 Документ описывает устройство нативного приложения `desktop/OpenIsland` (C# WPF, исторически .NET 8; в v2.0 — .NET 10), оконный менеджмент, рендеринг островка, сервисы виджетов и интеграцию с OpenCode.
 
