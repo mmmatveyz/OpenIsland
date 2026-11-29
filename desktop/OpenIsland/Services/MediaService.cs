@@ -19,6 +19,9 @@ public sealed record MediaSnapshot(
     /// <summary>The album, when the player tells it (lyrics are found more exactly with it).</summary>
     public string Album { get; init; } = "";
 
+    /// <summary>Whether the active player lets Windows seek within this track.</summary>
+    public bool CanSeek { get; init; }
+
     public TimeSpan CurrentPosition
     {
         get
@@ -46,8 +49,8 @@ public sealed class MediaService
     private string _title = "", _artist = "", _source = "", _appId = "", _album = "";
     private LegacyPlayers.Track? _legacy;
     private BitmapImage? _art;
-    private bool _playing;
-    private TimeSpan _position, _duration;
+    private bool _playing, _canSeek;
+    private TimeSpan _startTime, _position, _duration;
     private DateTimeOffset _positionAt;
 
     public event Action? Changed;
@@ -98,7 +101,11 @@ public sealed class MediaService
                         : new MediaSnapshot(l.Title, l.Artist, L.T(l.App), l.App, null, l.Playing,
                             TimeSpan.Zero, default, TimeSpan.Zero);
                 }
-                return new MediaSnapshot(_title, _artist, _source, _appId, _art, _playing, _position, _positionAt, _duration) { Album = _album };
+                return new MediaSnapshot(_title, _artist, _source, _appId, _art, _playing, _position, _positionAt, _duration)
+                {
+                    Album = _album,
+                    CanSeek = _canSeek,
+                };
             }
         }
     }
@@ -164,8 +171,8 @@ public sealed class MediaService
             _session = session;
             _title = _artist = _source = _appId = _album = "";
             _art = null;
-            _playing = false;
-            _position = _duration = TimeSpan.Zero;
+            _playing = _canSeek = false;
+            _startTime = _position = _duration = TimeSpan.Zero;
             _positionAt = default;
 
             if (session != null)
@@ -245,11 +252,17 @@ public sealed class MediaService
             var info = s.GetPlaybackInfo();
             _repeat = info.AutoRepeatMode;
             _canRepeat = info.Controls.IsRepeatEnabled;
+            _canSeek = info.Controls.IsPlaybackPositionEnabled;
             _playing = info.PlaybackStatus ==
                        GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
 
+            if (_duration <= TimeSpan.Zero)
+            {
+                _position = TimeSpan.Zero;
+                _positionAt = default;
+            }
             // Freeze/unfreeze the extrapolated position at the moment state flips.
-            if (wasPlaying && !_playing && _positionAt != default)
+            else if (wasPlaying && !_playing && _positionAt != default)
             {
                 _position += DateTimeOffset.Now - _positionAt;
                 _positionAt = DateTimeOffset.Now;
@@ -262,14 +275,25 @@ public sealed class MediaService
         catch { /* session went away */ }
     }
 
+    internal static (TimeSpan Start, TimeSpan Position, TimeSpan Duration, DateTimeOffset UpdatedAt) NormalizeTimeline(
+        TimeSpan start, TimeSpan end, TimeSpan position, DateTimeOffset lastUpdated)
+    {
+        if (end <= start) return (TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, default);
+        var duration = end - start;
+        var pos = position - start;
+        if (pos < TimeSpan.Zero) pos = TimeSpan.Zero;
+        else if (pos > duration) pos = duration;
+        // WinRT uses 1601-01-01 (not default) when a player never reported timeline timestamps
+        var updatedAt = lastUpdated.Year >= 2000 ? lastUpdated : default;
+        return (start, pos, duration, updatedAt);
+    }
+
     private void ReadTimeline(GlobalSystemMediaTransportControlsSession s)
     {
         try
         {
             var t = s.GetTimelineProperties();
-            _position = t.Position;
-            _duration = t.EndTime - t.StartTime;
-            _positionAt = t.LastUpdatedTime;
+            (_startTime, _position, _duration, _positionAt) = NormalizeTimeline(t.StartTime, t.EndTime, t.Position, t.LastUpdatedTime);
         }
         catch { /* session went away */ }
     }
@@ -285,10 +309,18 @@ public sealed class MediaService
             lock (_lock)
             {
                 if (s != _session) return;
-                _title = props.Title ?? "";
-                _artist = props.Artist ?? "";
+                var nextTitle = props.Title ?? "";
+                var nextArtist = props.Artist ?? "";
+                bool trackChanged = nextTitle != _title || nextArtist != _artist;
+                _title = nextTitle;
+                _artist = nextArtist;
                 _album = props.AlbumTitle ?? "";
                 _art = art;
+                if (trackChanged)
+                {
+                    ReadPlayback(s);
+                    ReadTimeline(s);
+                }
             }
             Changed?.Invoke();
         }
@@ -355,14 +387,35 @@ public sealed class MediaService
 
     public async Task Seek(TimeSpan position)
     {
-        if (_session != null && IsOwn(_appId)) 
+        if (_session != null && IsOwn(_appId))
         {
             if (OwnSeek?.Invoke(position) != true) return;
             lock (_lock) { _position = position; _positionAt = DateTimeOffset.Now; }   // Windows hears of it seconds later
             Changed?.Invoke();
             return;
         }
-        try { if (_session != null) await _session.TryChangePlaybackPositionAsync(position.Ticks); } catch (Exception ex) { Log.Write("media: seek: " + ex.GetType().Name + ": " + ex.Message); }
+        GlobalSystemMediaTransportControlsSession? s;
+        TimeSpan start, dur;
+        string appId;
+        bool canSeek;
+        lock (_lock) { s = _session; start = _startTime; dur = _duration; appId = _appId; canSeek = _canSeek; }
+        if (s == null) return;
+        if (position < TimeSpan.Zero) position = TimeSpan.Zero;
+        if (dur > TimeSpan.Zero && position > dur) position = dur;
+        try
+        {
+            bool ok = await s.TryChangePlaybackPositionAsync((start + position).Ticks);
+            if (ok)
+            {
+                lock (_lock) { if (s == _session) { _position = position; _positionAt = DateTimeOffset.Now; } }
+                Changed?.Invoke();
+            }
+            else
+            {
+                Log.Write($"media: seek rejected by {appId} (canSeek={canSeek}, target={position.TotalSeconds:0.0}s)");
+            }
+        }
+        catch (Exception ex) { Log.Write("media: seek: " + ex.GetType().Name + ": " + ex.Message); }
     }
 
     /// <summary>The service open in OpenIsland's own player window: Windows only sees "msedgewebview2.exe".</summary>

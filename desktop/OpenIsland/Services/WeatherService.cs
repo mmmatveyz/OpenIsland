@@ -75,9 +75,9 @@ public sealed class WeatherService
 
     private string? _placeFor;
     private Place? _place;
-    private DateTime _openMeteoDownUntil;
+    private DateTime _metNoDownUntil;
 
-    /// <summary>Test: go straight to the fallbacks (MET Norway, OpenStreetMap).</summary>
+    /// <summary>Test: go straight to the fallback provider (Open-Meteo).</summary>
     public bool TestFallback { get; set; }
 
     /// <summary>Which service gave the last weather (for the log).</summary>
@@ -129,23 +129,23 @@ public sealed class WeatherService
 
     public async Task<WeatherData> GetAsync(Place place)
     {
-        if (DateTime.UtcNow >= _openMeteoDownUntil && !TestFallback)
+        if (DateTime.UtcNow >= _metNoDownUntil && !TestFallback)
         {
             try
             {
-                var w = await OpenMeteoAsync(place);
-                Source = "Open-Meteo";
-                return w;
+                var m = await MetNoAsync(place);
+                Source = "MET Norway";
+                return m;
             }
             catch (Exception e)
             {
-                Log.Write("weather: Open-Meteo unavailable (" + e.Message + "), using MET Norway");
-                _openMeteoDownUntil = DateTime.UtcNow.AddHours(1);   // don't wait for it every time
+                Log.Write("weather: MET Norway unavailable (" + e.Message + "), using Open-Meteo");
+                _metNoDownUntil = DateTime.UtcNow.AddMinutes(30);
             }
         }
-        var m = await MetNoAsync(place);
-        Source = "MET Norway";
-        return m;
+        var w = await OpenMeteoAsync(place);
+        Source = "Open-Meteo";
+        return w;
     }
 
     private static async Task<WeatherData> OpenMeteoAsync(Place place)
@@ -159,15 +159,19 @@ public sealed class WeatherService
             "&daily=weather_code,sunrise,sunset,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max" +
             "&timezone=auto&forecast_days=7&wind_speed_unit=ms";
         var w = ParseOpenMeteo(await Http.GetStringAsync(url), place.Name);
+        return await EnrichAirQualityAsync(w, place);
+    }
+
+    private static async Task<WeatherData> EnrichAirQualityAsync(WeatherData w, Place place)
+    {
         try
         {
             // air quality is a separate service: without it the weather is still shown
             var aq = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + place.Lat.ToString(Inv) + "&longitude=" + place.Lon.ToString(Inv) + "&current=european_aqi,pm2_5&timezone=auto";
             var (aqi, pm) = ParseAirQuality(await Http.GetStringAsync(aq));
-            w = w with { Aqi = aqi, Pm25 = pm };
+            return w with { Aqi = aqi, Pm25 = pm };
         }
-        catch (Exception e) { Log.Write("weather: air quality: " + e.Message); }
-        return w;
+        catch (Exception e) { Log.Write("weather: air quality: " + e.Message); return w; }
     }
 
     /// <summary>The air quality answer: European AQI and PM2.5 (null where missing).</summary>
@@ -266,61 +270,114 @@ public sealed class WeatherService
         catch (Exception e) { Log.Write("weather cache read: " + e.Message); return null; }
     }
 
-    // ------------------------------------------------------------------ MET Norway (the fallback)
+    // ------------------------------------------------------------------ MET Norway (primary)
 
     private static async Task<WeatherData> MetNoAsync(Place place)
     {
-        var url = "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=" + Math.Round(place.Lat, 4).ToString(Inv) +
+        var url = "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=" + Math.Round(place.Lat, 4).ToString(Inv) +
                   "&lon=" + Math.Round(place.Lon, 4).ToString(Inv);
-        using var doc = JsonDocument.Parse(await Http.GetStringAsync(url));
+        var w = ParseMetNo(await Http.GetStringAsync(url), place);
+        return await EnrichAirQualityAsync(w, place);
+    }
+
+    /// <summary>Parses a MET Norway locationforecast/2.0 response into <see cref="WeatherData"/>.</summary>
+    public static WeatherData ParseMetNo(string json, Place place, DateTime? nowOverride = null)
+    {
+        using var doc = JsonDocument.Parse(json);
         var series = doc.RootElement.GetProperty("properties").GetProperty("timeseries");
         var first = series[0].GetProperty("data");
         var d = first.GetProperty("instant").GetProperty("details");
         double temp = Num(d, "air_temperature");
         double wind = Num(d, "wind_speed");
+        double feelsLike = d.TryGetProperty("apparent_air_temperature", out var appEl) && appEl.ValueKind == JsonValueKind.Number
+            ? appEl.GetDouble()
+            : FeelsLike(temp, wind);
+        double uvNow = Num(d, "ultraviolet_index_clear_sky");
 
-        var today = DateTime.Now.Date;
+        var now = nowOverride ?? DateTime.Now;
+        var today = now.Date;
         var (rise, set) = SunTimes(place.Lat, place.Lon, today);
         bool IsDay(DateTime t) => (t.TimeOfDay >= rise.TimeOfDay && t.TimeOfDay < set.TimeOfDay) || rise == set;
 
-        double max = double.MinValue, min = double.MaxValue, precipToday = 0;
-        var byDay = new Dictionary<DateTime, List<(double T, int Code)>>();
+        double max = double.MinValue, min = double.MaxValue, precipToday = 0, precipChanceToday = 0;
+        var byDay = new Dictionary<DateTime, List<(double T, int Code, double Chance)>>();
         var hours = new List<HourForecast>();
         var hourly = new List<WeatherHour>();
         int codeNow = 3;
-        var now = DateTime.Now;
-        foreach (var item in series.EnumerateArray())
+        double precipNow = 0;
+
+        static (int Code, double Precip, double Chance, bool HasHourly) ReadHorizon(JsonElement data)
         {
-            var t = DateTime.Parse(item.GetProperty("time").GetString()!, Inv, DateTimeStyles.AdjustToUniversal).ToLocalTime();
-            var data = item.GetProperty("data");
-            double tt = Num(data.GetProperty("instant").GetProperty("details"), "air_temperature");
-            int code = 3;
-            double precip = 0;
             if (data.TryGetProperty("next_1_hours", out var n1))
             {
-                code = SymbolToWmo(n1.GetProperty("summary").GetProperty("symbol_code").GetString());
-                if (n1.TryGetProperty("details", out var pd)) precip = Num(pd, "precipitation_amount");
+                int c = SymbolToWmo(n1.GetProperty("summary").GetProperty("symbol_code").GetString());
+                double p = 0, ch = 0;
+                if (n1.TryGetProperty("details", out var pd))
+                {
+                    p = Num(pd, "precipitation_amount");
+                    ch = Num(pd, "probability_of_precipitation");
+                }
+                if (ch == 0 && data.TryGetProperty("next_6_hours", out var n6f) && n6f.TryGetProperty("details", out var p6d))
+                    ch = Num(p6d, "probability_of_precipitation");
+                return (c, p, ch, true);
             }
-            else if (data.TryGetProperty("next_6_hours", out var n6))
-                code = SymbolToWmo(n6.GetProperty("summary").GetProperty("symbol_code").GetString());
-            if (item.GetProperty("time").GetString() == series[0].GetProperty("time").GetString()) codeNow = code;
-            if (t.Date == today) { max = Math.Max(max, tt); min = Math.Min(min, tt); precipToday += precip; }
+            if (data.TryGetProperty("next_6_hours", out var n6))
+            {
+                int c = SymbolToWmo(n6.GetProperty("summary").GetProperty("symbol_code").GetString());
+                double p = 0, ch = 0;
+                if (n6.TryGetProperty("details", out var pd))
+                {
+                    p = Num(pd, "precipitation_amount");
+                    ch = Num(pd, "probability_of_precipitation");
+                }
+                return (c, p, ch, false);
+            }
+            if (data.TryGetProperty("next_12_hours", out var n12))
+            {
+                int c = SymbolToWmo(n12.GetProperty("summary").GetProperty("symbol_code").GetString());
+                double ch = n12.TryGetProperty("details", out var pd) ? Num(pd, "probability_of_precipitation") : 0;
+                return (c, 0, ch, false);
+            }
+            return (3, 0, 0, false);
+        }
+
+        string? firstTime = series[0].GetProperty("time").GetString();
+        foreach (var item in series.EnumerateArray())
+        {
+            var itemTimeStr = item.GetProperty("time").GetString()!;
+            var t = DateTime.Parse(itemTimeStr, Inv, DateTimeStyles.AdjustToUniversal).ToLocalTime();
+            var data = item.GetProperty("data");
+            var inst = data.GetProperty("instant").GetProperty("details");
+            double tt = Num(inst, "air_temperature");
+            double uv = Num(inst, "ultraviolet_index_clear_sky");
+            var (code, precip, chance, hasHourly) = ReadHorizon(data);
+            if (itemTimeStr == firstTime)
+            {
+                codeNow = code;
+                precipNow = precip;
+            }
+            if (t.Date == today)
+            {
+                max = Math.Max(max, tt);
+                min = Math.Min(min, tt);
+                precipToday += precip;
+                precipChanceToday = Math.Max(precipChanceToday, chance);
+            }
             if (t > now && hours.Count < 6) hours.Add(new HourForecast(t, tt, code, IsDay(t)));
             // MET Norway gives hours for about two days, then 6-hour steps: the chart takes the hourly part
-            if (data.TryGetProperty("next_1_hours", out _))
-                hourly.Add(new WeatherHour(t, tt, precip, 0, Num(data.GetProperty("instant").GetProperty("details"), "wind_speed"), 0, code, IsDay(t)));
+            if (hasHourly)
+                hourly.Add(new WeatherHour(t, tt, precip, chance, Num(inst, "wind_speed"), uv, code, IsDay(t)));
             byDay.TryAdd(t.Date, []);
-            byDay[t.Date].Add((tt, code));
+            byDay[t.Date].Add((tt, code, chance));
         }
         var days = byDay.Where(p => p.Value.Count >= 2).OrderBy(p => p.Key).Take(7)
-                        .Select(p => new WeatherDay(p.Key, p.Value.Min(x => x.T), p.Value.Max(x => x.T), p.Value.Max(x => x.Code), 0)).ToList();
+                        .Select(p => new WeatherDay(p.Key, p.Value.Min(x => x.T), p.Value.Max(x => x.T), p.Value.Max(x => x.Code), p.Value.Max(x => x.Chance))).ToList();
         if (max == double.MinValue) { max = temp; min = temp; }
-        double precipNow = first.TryGetProperty("next_1_hours", out var nn) && nn.TryGetProperty("details", out var nd) ? Num(nd, "precipitation_amount") : 0;
 
         return new WeatherData(
-            place.Name, temp, FeelsLike(temp, wind), codeNow, IsDay(now),
+            place.Name, temp, feelsLike, codeNow, IsDay(now),
             Num(d, "relative_humidity"), Num(d, "air_pressure_at_sea_level") * 0.750062, wind, Num(d, "wind_from_direction"),
-            rise, set, max, min, 0, precipNow, precipToday, 0, hours) { Hourly = hourly, Days = days };
+            rise, set, max, min, uvNow, precipNow, precipToday, precipChanceToday, hours) { Hourly = hourly, Days = days };
     }
 
     /// <summary>MET Norway symbol ("lightrainshowers_day") to the WMO code Open-Meteo uses.</summary>
@@ -395,8 +452,10 @@ public sealed class WeatherService
         2 => L.T("Переменная облачность"),
         3 => L.T("Пасмурно"),
         45 or 48 => L.T("Туман"),
-        >= 51 and <= 57 => L.T("Морось"),
-        >= 61 and <= 67 => L.T("Дождь"),
+        >= 51 and <= 55 => L.T("Морось"),
+        56 or 57 => L.T("Ледяная морось"),
+        >= 61 and <= 65 => L.T("Дождь"),
+        66 or 67 => L.T("Мокрый снег"),
         >= 71 and <= 77 => L.T("Снег"),
         >= 80 and <= 82 => L.T("Ливень"),
         85 or 86 => L.T("Снегопад"),
@@ -410,7 +469,8 @@ public sealed class WeatherService
         2 => isDay ? "⛅" : "☁",
         3 => "☁",
         45 or 48 => "≋",
-        >= 51 and <= 67 => "☂",
+        >= 51 and <= 65 => "☂",
+        66 or 67 => "❄",
         >= 80 and <= 82 => "☂",
         >= 71 and <= 77 => "❄",
         85 or 86 => "❄",

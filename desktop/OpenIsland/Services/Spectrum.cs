@@ -85,4 +85,31 @@ public static class Spectrum
         for (int i = 0; i < shown.Length && i < now.Length; i++)
             shown[i] += (now[i] - shown[i]) * (now[i] > shown[i] ? attack : decay);
     }
+
+    /// <summary>
+    /// Compresses the 48-band FFT spectrum into <paramref name="into"/> bars for the compact / music equalisers,
+    /// stripping quiet floor noise so silence rests flat while beats pop clearly.
+    /// </summary>
+    public static void DownsampleBars(ReadOnlySpan<float> bands, Span<float> into,
+        float floor = 0.18f, float ceiling = 0.90f, float gamma = 1.25f)
+    {
+        if (into.IsEmpty) return;
+        if (bands.IsEmpty) { into.Clear(); return; }
+
+        int from = bands.Length > 2 ? 1 : 0;
+        int to = Math.Max(from + 1, Math.Min(bands.Length - (bands.Length > 4 ? 2 : 0), 42));
+        int span = to - from;
+        float denom = Math.Max(0.05f, ceiling - floor);
+
+        for (int i = 0; i < into.Length; i++)
+        {
+            int a = from + i * span / into.Length;
+            int b = Math.Max(a + 1, from + (i + 1) * span / into.Length);
+            float peak = 0;
+            for (int k = a; k < b && k < bands.Length; k++)
+                if (bands[k] > peak) peak = bands[k];
+            float norm = Math.Clamp((peak - floor) / denom, 0f, 1f);
+            into[i] = MathF.Pow(norm, gamma);
+        }
+    }
 }

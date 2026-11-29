@@ -216,7 +216,8 @@ public sealed class MusicRecordView : Grid
 public sealed class MusicBarsView : StackPanel
 {
     private readonly List<(ScaleTransform Scale, double Min, double Max, double Seconds, double Delay)> _bars = [];
-    private bool _playing, _moving;
+    private bool _playing, _moving, _live;
+    private float[] _liveBuf = [];
 
     public MusicBarsView() : this(24) { }
 
@@ -255,6 +256,42 @@ public sealed class MusicBarsView : StackPanel
         Move();
     }
 
+    /// <summary>Drives the bars directly from real-time WASAPI FFT spectrum bands.</summary>
+    public void PushBands(ReadOnlySpan<float> bands)
+    {
+        if (bands.IsEmpty || _bars.Count == 0) return;
+        if (!_live)
+        {
+            _live = true;
+            _moving = false;
+            foreach (var b in _bars) b.Scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        }
+        if (_liveBuf.Length != _bars.Count) _liveBuf = new float[_bars.Count];
+        Spectrum.DownsampleBars(bands, _liveBuf);
+        for (int i = 0; i < _bars.Count; i++)
+            _bars[i].Scale.ScaleY = Math.Clamp(0.14 + _liveBuf[i] * 0.86, 0.14, 1.0);
+    }
+
+    /// <summary>Rests all bars flat while staying in live audio mode.</summary>
+    public void RestLive()
+    {
+        _live = true;
+        _moving = false;
+        foreach (var b in _bars)
+        {
+            b.Scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            b.Scale.ScaleY = b.Min * 0.8;
+        }
+    }
+
+    /// <summary>Returns to synthetic pulsing animations (for demo / screenshot runs).</summary>
+    public void ExitLive()
+    {
+        if (!_live) return;
+        _live = false;
+        Move();
+    }
+
     private static double Hash(double seed)
     {
         double x = Math.Sin(seed * 12.9898) * 43758.5453;
@@ -263,6 +300,7 @@ public sealed class MusicBarsView : StackPanel
 
     private void Move()
     {
+        if (_live) return;
         bool want = _playing && IsVisible && !Motion.Reduced;
         if (want == _moving) return;
         _moving = want;

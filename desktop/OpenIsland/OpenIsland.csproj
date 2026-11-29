@@ -16,7 +16,7 @@
     <!-- the demo and test fields are set only by the runs compiled in Debug; in a release build they stay empty -->
     <NoWarn Condition="'$(Configuration)' == 'Release'">$(NoWarn);CS0649</NoWarn>
 
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <Product>OpenIsland</Product>
     <Company>OpenIsland</Company>
     <AssemblyTitle>OpenIsland — островок с пультом AI-агента</AssemblyTitle>

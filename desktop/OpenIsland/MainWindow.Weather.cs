@@ -49,7 +49,8 @@ public partial class MainWindow
             var fresh = await _weather.GetAsync(place) with { City = _settings.City.Trim(), FetchedAt = DateTime.Now };
             ApplyWeather(fresh);
             if (!Settings.ReadOnly) WeatherService.Save(fresh);
-            WeatherStatus.Text = L.T("Обновлено в ") + DateTime.Now.ToString("HH:mm");
+            WeatherStatus.Text = L.T("Обновлено в ") + DateTime.Now.ToString("HH:mm")
+                + (_weather.Source.Length > 0 ? $" · {_weather.Source}" : "");
             _weatherLoaded = true;
             _weatherFailures = 0;
             _weatherRefresh.Interval = TimeSpan.FromMinutes(15);

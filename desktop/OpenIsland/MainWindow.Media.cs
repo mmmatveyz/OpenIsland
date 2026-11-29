@@ -21,6 +21,7 @@ public partial class MainWindow
     private int _lyricIndex = int.MinValue;
     private bool _eqRunning;
     private bool _volumeUpdating;
+    private float[] _eqBuf = [];
 
     private async Task InitMediaAsync()
     {
@@ -34,6 +35,8 @@ public partial class MainWindow
             // pictures and tests: the demo song moves, the user's real player is left alone
             if (_demoMedia != null) { _demoMedia = _demoMedia with { Position = to, PositionUpdatedAt = DateTimeOffset.Now }; UpdateMediaUi(); return; }
             _ = _media.Seek(to);
+            _lyricsClock.Seeked(to, System.Diagnostics.Stopwatch.GetTimestamp());
+            UpdateLyricLine();
         };
         // while the thumb is held, the time on the left is where the song will jump to
         SeekSlider.ValueChanged += (_, e) =>
@@ -102,7 +105,8 @@ public partial class MainWindow
 
         ArtRecord.SetPlaying(playing);
         TrackTitle.Playing = playing;
-        MusicBars.SetPlaying(playing);
+        if (_demoMedia != null) { MusicBars.ExitLive(); MusicBars.SetPlaying(playing); }
+        else if (!playing || !_viz.Running) { MusicBars.RestLive(); }
         PlayPauseButton.Content = HomePlay.Content = BarPlay.Content = playing ? "" : "";
         UpdateEyesVisibility();
         SetEqualizer(playing && !_gameFront);
@@ -136,20 +140,31 @@ public partial class MainWindow
         RefreshMusicExtras();
         UpdateProgress();
         UpdateLyricLine();
+        if (_demoMedia == null) VizControl();
     }
 
     private void UpdateProgress()
     {
         var m = _lastMedia;
-        if (m == null || m.Duration <= TimeSpan.Zero)
+        bool hasDuration = m != null && m.Duration > TimeSpan.Zero;
+        bool canSeek = _demoMedia != null || (hasDuration && (m!.CanSeek || MediaService.IsOwn(m.AppId)));
+        SeekSlider.IsEnabled = canSeek;
+        SeekSlider.Opacity = canSeek ? 1.0 : 0.42;
+        SeekSlider.ToolTip = canSeek || m == null
+            ? null
+            : (m.SourceApp.Length > 0
+                ? L.F("{0} не передаёт перемотку в Windows", m.SourceApp)
+                : L.T("Этот плеер не передаёт перемотку в Windows"));
+
+        if (!hasDuration)
         {
             if (!SeekSlider.IsDragging) SeekSlider.Value = 0;
             ArtRecord.SetProgress(0);
-            Elapsed.Text = "0:00";
-            Remaining.Text = "-0:00";
+            Elapsed.Text = m != null ? "--:--" : "0:00";
+            Remaining.Text = m != null ? "--:--" : "-0:00";
             return;
         }
-        var pos = m.CurrentPosition;
+        var pos = m!.CurrentPosition;
         double frac = pos.TotalSeconds / m.Duration.TotalSeconds;
         ArtRecord.SetProgress(frac);
         if (SeekSlider.IsDragging) return;   // the thumb is held: the times show where the song will jump to
@@ -163,6 +178,18 @@ public partial class MainWindow
 
     private void SetEqualizer(bool on)
     {
+        if (_demoMedia == null)
+        {
+            _eqRunning = false;
+            foreach (var bar in EqBars.Children.OfType<Rectangle>())
+            {
+                var scale = (ScaleTransform)bar.RenderTransform;
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                if (!on) scale.ScaleY = 0.22;
+            }
+            VizControl();
+            return;
+        }
         if (on == _eqRunning) return;
         _eqRunning = on;
         foreach (var bar in EqBars.Children.OfType<Rectangle>())
@@ -184,6 +211,42 @@ public partial class MainWindow
                 scale.ScaleY = 0.4;
             }
         }
+    }
+
+    /// <summary>Updates the compact pill equalizer and Music-tab bars from live WASAPI FFT bands.</summary>
+    private void UpdateIslandEqualizer(float[] bands)
+    {
+        if (_mode == Mode.Compact && EqBars.IsVisible)
+        {
+            var bars = EqBars.Children.OfType<Rectangle>().ToList();
+            if (bars.Count > 0)
+            {
+                if (_eqBuf.Length != bars.Count) _eqBuf = new float[bars.Count];
+                Spectrum.DownsampleBars(bands, _eqBuf);
+                _eqRunning = false;
+                for (int i = 0; i < bars.Count; i++)
+                {
+                    var scale = (ScaleTransform)bars[i].RenderTransform;
+                    scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    scale.ScaleY = Math.Clamp(0.18 + _eqBuf[i] * 0.82, 0.18, 1.0);
+                }
+            }
+        }
+        if (_mode == Mode.Expanded && TabMusic.IsChecked == true && MusicBars.IsVisible)
+            MusicBars.PushBands(bands);
+    }
+
+    /// <summary>Flattens the island equalizers on pause, silence, or idle capture.</summary>
+    private void ResetIslandEqualizer()
+    {
+        _eqRunning = false;
+        foreach (var bar in EqBars.Children.OfType<Rectangle>())
+        {
+            var scale = (ScaleTransform)bar.RenderTransform;
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            scale.ScaleY = 0.22;
+        }
+        if (_demoMedia == null) MusicBars.RestLive();
     }
 
     private void PlayPause_Click(object sender, RoutedEventArgs e) => _ = _media.TogglePlayPause();

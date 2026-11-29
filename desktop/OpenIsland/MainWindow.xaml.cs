@@ -3424,6 +3424,8 @@ public partial class MainWindow : Window
         StartupGuard.Done();
         FocusMode.End(); // never leave Windows notifications switched off
         _fps.Dispose();
+        _vizTimer.Stop();
+        _viz.Dispose();
         ShutdownControlCenter(); // taskbar and desktop icons come back
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
         if (_recording.IsRecording) _recording.Stop();
@@ -3976,7 +3978,7 @@ public partial class MainWindow : Window
     {
         if (TabChat.IsChecked == true) _ = EnsureChatAsync();
         else if (TabOpenCode.IsChecked == true) RefreshOpenCodeUi();
-        else if (TabMusic.IsChecked == true) RefreshVolume();
+        else if (TabMusic.IsChecked == true) { RefreshVolume(); VizControl(); }
         else if (TabSettings.IsChecked == true) RefreshSettingsPage();
         else if (TabClip.IsChecked == true) RenderClipSection();
         else if (TabNotes.IsChecked == true) RenderNotes();
@@ -4379,7 +4381,6 @@ public partial class MainWindow : Window
         }
 
         UpdateProgress();
-        KeepRepeating();
         WatchKeyboard();
         Measure("brightness", WatchBrightness);
         Measure("lyrics line", UpdateLyricLine);

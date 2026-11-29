@@ -18,14 +18,31 @@ public partial class MainWindow
     private readonly List<WeakReference<VisualizerView>> _vizViews = [];
     private readonly DispatcherTimer _vizTimer = new() { Interval = TimeSpan.FromMilliseconds(1000.0 / 30) };
     private Color _vizColor = Colors.White;
+    private bool _vizTimerWired;
     /// <summary>Tests: made-up bands instead of the sound (there may be nothing playing).</summary>
     private Func<float[]>? _vizDemo;
 
     private VizStyle? MusicVizStyle => _settings.MusicViz switch { "bars" => VizStyle.Bars, "ring" => VizStyle.Ring, "off" => null, _ => VizStyle.Wave };
 
+    private void EnsureVizTimer()
+    {
+        if (_vizTimerWired) return;
+        _vizTimerWired = true;
+        _vizTimer.Tick += (_, _) => Measure("widget visualiser", VizFrame);
+    }
+
+    private bool IslandEqWanted =>
+        _demoMedia == null
+        && _lastMedia?.IsPlaying == true
+        && !_hidden
+        && !_fullscreenHidden
+        && !_gameFront
+        && ((_mode == Mode.Compact && EqBars.IsVisible)
+            || (_mode == Mode.Expanded && TabMusic.IsChecked == true && MusicBars.IsVisible));
+
     private void RegisterViz(VisualizerView v)
     {
-        if (_vizViews.Count == 0) _vizTimer.Tick += (_, _) => Measure("widget visualiser", VizFrame);
+        EnsureVizTimer();
         _vizViews.Add(new WeakReference<VisualizerView>(v));
         v.Color = _vizColor;
     }
@@ -42,14 +59,17 @@ public partial class MainWindow
         if (_vizDemo != null) bands = _vizDemo();
         else { _viz.Frame(); bands = _viz.Bands; }
         foreach (var v in LiveVizViews()) { v.Color = _vizColor; v.Push(bands); }
+        if (_demoMedia == null) UpdateIslandEqualizer(bands);
     }
 
-    /// <summary>Once a second: start or stop the capture and the 30 fps drawing.</summary>
+    /// <summary>Once a second (and on play/tab switches): start or stop WASAPI capture and 30 fps drawing.</summary>
     private void VizControl()
     {
         bool views = LiveVizViews().Any();
-        if (_vizDemo != null) { if (views && !_vizTimer.IsEnabled) _vizTimer.Start(); return; }
-        bool want = views && MusicVizStyle != null && _lastMedia?.IsPlaying == true && !_fullscreenHidden && !_gameMode
+        if (_vizDemo != null) { if (views && !_vizTimer.IsEnabled) { EnsureVizTimer(); _vizTimer.Start(); } return; }
+        bool wantWidgets = views && MusicVizStyle != null;
+        bool wantIsland = IslandEqWanted;
+        bool want = (wantWidgets || wantIsland) && _lastMedia?.IsPlaying == true && !_fullscreenHidden && !_gameMode
                     && (DateTime.Now - _viz.FailedAt).TotalSeconds > 30;
         if (_viz.Running)
         {
@@ -58,12 +78,18 @@ public partial class MainWindow
                 _viz.Stop();
                 _vizTimer.Stop();
                 foreach (var v in LiveVizViews()) v.Clear();
+                ResetIslandEqualizer();
             }
         }
         else if (want && _audio.Peak > 0.01f)
         {
+            EnsureVizTimer();
             _viz.Start();
             if (_viz.Running) _vizTimer.Start();
+        }
+        else if (wantIsland && _audio.Peak <= 0.01f)
+        {
+            ResetIslandEqualizer();
         }
     }
 

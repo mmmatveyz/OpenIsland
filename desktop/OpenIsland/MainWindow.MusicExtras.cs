@@ -46,13 +46,12 @@ public partial class MainWindow
         var m = _lastMedia;
         bool hasTrack = m != null && (m.Title.Length > 0 || m.Artist.Length > 0);
 
-        // players that let Windows change repeat (most browsers, AIMP…) get it directly; for the rest
-        // (Spotify, Yandex Music…) OpenIsland repeats the track itself
+        // only show repeat when Windows SMTC lets us switch repeat directly on the player
         bool native = _demoMedia == null && _media.CanRepeat;
         var repeat = _demoMedia != null ? Windows.Media.MediaPlaybackAutoRepeatMode.List
                    : native ? _media.Repeat
-                   : _ownRepeatKey != null ? Windows.Media.MediaPlaybackAutoRepeatMode.Track : Windows.Media.MediaPlaybackAutoRepeatMode.None;
-        RepeatButton.Visibility = hasTrack ? Visibility.Visible : Visibility.Hidden;
+                   : Windows.Media.MediaPlaybackAutoRepeatMode.None;
+        RepeatButton.Visibility = hasTrack && (_demoMedia != null || native) ? Visibility.Visible : Visibility.Hidden;
         RepeatButton.Content = repeat == Windows.Media.MediaPlaybackAutoRepeatMode.Track ? "" : "";
         RepeatButton.Opacity = repeat is Windows.Media.MediaPlaybackAutoRepeatMode.List or Windows.Media.MediaPlaybackAutoRepeatMode.Track ? 1 : 0.45;
         RepeatButton.ToolTip = repeat switch
@@ -66,50 +65,15 @@ public partial class MainWindow
         bool liked = hasTrack && _settings.LikedTracks.Contains(LikeKey(m!));
         LikeButton.Content = liked ? "" : "";
         LikeButton.Foreground = liked ? new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x8A)) : (Brush)FindResource("Fg");
-        LikeButton.ToolTip = liked ? L.T("Убрать из избранного") : L.T("В избранное");
+        LikeButton.ToolTip = liked ? L.T("Убрать из избранного OpenIsland") : L.T("В избранное OpenIsland (★)");
     }
 
     private static string LikeKey(MediaSnapshot m) => m.Artist.Length > 0 ? $"{m.Artist} — {m.Title}" : m.Title;
 
-    // ---------------------------------------------------------------- OpenIsland's own "repeat this track"
-
-    private string? _ownRepeatKey;           // the track being repeated, when the player can't do it itself
-    private DateTime _ownRepeatActionAt;
-
     private void Repeat_Click(object sender, RoutedEventArgs e)
     {
         Kick(1.5);
-        if (_demoMedia == null && _media.CanRepeat) { _ = _media.CycleRepeat(); return; }
-        var m = _lastMedia;
-        if (m == null) return;
-        _ownRepeatKey = _ownRepeatKey == null ? LikeKey(m) : null;
-        ShowToast(_ownRepeatKey != null ? "" : "", _ownRepeatKey != null ? L.T("Повтор: этот трек") : L.T("Повтор выключен"), _ownRepeatKey);
-        RefreshMusicExtras();
-    }
-
-    /// <summary>~4 times a second: keep the repeated track playing.</summary>
-    private void KeepRepeating()
-    {
-        var key = _ownRepeatKey;
-        var m = _lastMedia;
-        if (key == null || m == null || _demoMedia != null) return;
-        if (DateTime.Now - _ownRepeatActionAt < TimeSpan.FromSeconds(2.5)) return;
-        if (LikeKey(m) == key)
-        {
-            // just before the end: back to the start
-            if (m.IsPlaying && m.Duration > TimeSpan.FromSeconds(5) && m.Duration - m.CurrentPosition < TimeSpan.FromSeconds(1.2))
-            {
-                _ownRepeatActionAt = DateTime.Now;
-                _ = _media.Seek(TimeSpan.Zero);
-            }
-        }
-        else if (m.IsPlaying && m.CurrentPosition < TimeSpan.FromSeconds(4))
-        {
-            // the player moved on anyway (it doesn't allow jumping back): one step back
-            _ownRepeatActionAt = DateTime.Now;
-            _ = _media.Previous();
-        }
-        else _ownRepeatKey = null;   // the user picked something else: repeat ends
+        if (_demoMedia == null && _media.CanRepeat) _ = _media.CycleRepeat();
     }
 
     private void Like_Click(object sender, RoutedEventArgs e)
